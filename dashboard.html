@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F2F2F4">
+<title>Trạm quan trắc ESP32-S3</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#F2F2F4; --panel:#FFFFFF; --ink:#1D1D1F; --mute:#6E6E73; --line:#E4E4E8;
+  --water:#0A66D8; --air:#E8790A; --hum:#0F9D8A;
+  --ok:#1FA855; --warn:#F5A524; --crit:#E5484D;
+  --r:18px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:'Be Vietnam Pro',system-ui,sans-serif;background:var(--bg);color:var(--ink);
+  -webkit-font-smoothing:antialiased;font-size:14px;line-height:1.4}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+a{color:var(--water);text-decoration:none}
+a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offset:3px;border-radius:8px}
+
+/* ---------- khung một màn hình ---------- */
+.app{height:100dvh;display:grid;grid-template-rows:auto 1fr;gap:12px;padding:12px 16px 16px}
+.top{display:flex;align-items:center;gap:16px;min-height:40px}
+.brand{font-size:17px;font-weight:700;letter-spacing:-.01em}
+.brand small{font-weight:500;color:var(--mute);font-size:13px;margin-left:8px}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border-radius:999px;background:var(--panel);font-weight:600;font-size:13px}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--mute)}
+.pill.on i{background:var(--ok);box-shadow:0 0 0 4px rgba(31,168,85,.16)}
+.pill.off i{background:var(--crit);box-shadow:0 0 0 4px rgba(229,72,77,.16)}
+.ago{color:var(--mute);font-size:13px}
+.top nav{margin-left:auto;display:flex;gap:18px;font-weight:600;font-size:13px}
+.alert{position:fixed;top:60px;left:50%;transform:translate(-50%,-12px);opacity:0;pointer-events:none;
+  background:var(--crit);color:#fff;padding:10px 18px;border-radius:12px;font-weight:600;font-size:13px;
+  transition:.25s;z-index:5;max-width:90vw;text-align:center}
+.alert.show{opacity:1;transform:translate(-50%,0)}
+
+.grid{display:grid;grid-template-columns:minmax(250px,.9fr) minmax(0,2.2fr) minmax(280px,1fr);gap:12px;min-height:0}
+.col{display:flex;flex-direction:column;gap:12px;min-height:0}
+.panel{background:var(--panel);border-radius:var(--r);padding:16px 18px;min-height:0}
+.k{font-size:13px;font-weight:600;color:var(--mute)}
+.unit{font-size:.45em;font-weight:600;color:var(--mute);margin-left:4px}
+
+/* ---------- cột trái: số đo ---------- */
+.tile{flex:1;display:flex;flex-direction:column;justify-content:space-between}
+.big{font-size:clamp(38px,4.6vw,60px);font-weight:700;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
+.water .big{color:var(--water)}
+.sub{font-size:13px;color:var(--mute)}
+.trend{font-weight:600;font-size:13px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end}
+.mid{font-size:clamp(26px,2.6vw,36px);font-weight:700;letter-spacing:-.02em;line-height:1.05;font-variant-numeric:tabular-nums}
+.air .mid:first-child{color:var(--air)}
+.hum{color:var(--hum)}
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.trio .mid{font-size:clamp(20px,1.9vw,26px)}
+
+/* ---------- cột giữa: biểu đồ + dự báo ---------- */
+.chartP{flex:1;display:flex;flex-direction:column;gap:8px}
+.chartHead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.chartHead h2{font-size:15px;font-weight:700;margin-right:auto}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;background:var(--bg)}
+.chip i{width:10px;height:3px;border-radius:2px}
+.chip[aria-pressed="false"]{opacity:.4}
+.chartBox{position:relative;flex:1;min-height:160px}
+.fc{display:grid;grid-template-columns:auto auto 1fr;gap:20px;align-items:center;border-left:4px solid var(--ok)}
+.fc.WARNING{border-color:var(--warn)} .fc.CRITICAL{border-color:var(--crit)}
+.fc .mid{font-size:26px}
+.advice{font-size:13px;color:var(--ink)}
+.advice b{display:block;font-size:13px}
+
+/* ---------- cột phải: relay ---------- */
+.relayP{flex:1;display:flex;flex-direction:column;gap:14px}
+.relayP h2{font-size:15px;font-weight:700}
+.mode{font-size:13px;color:var(--mute);margin-top:6px}
+.mode.wait{color:#B26A00;font-weight:600}
+.relayHead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.seg{display:inline-flex;background:var(--bg);border-radius:999px;padding:3px}
+.seg button{padding:5px 14px;border-radius:999px;font-size:13px;font-weight:600;color:var(--mute);transition:.2s}
+.seg button[aria-checked="true"]{background:var(--ink);color:#fff}
+.seg button:disabled{opacity:.5;cursor:wait}
+.gauge{padding:4px 0 2px}
+.gNow{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+.gNow b{font-size:22px;font-variant-numeric:tabular-nums}
+.track{position:relative;height:14px;border-radius:999px;
+  background:linear-gradient(90deg,#DCE7F5 0 var(--a,60%),#FCE3B0 var(--a,60%) var(--b,80%),#F8C9CB var(--b,80%) 100%)}
+.mark{position:absolute;top:50%;width:22px;height:22px;border-radius:50%;background:var(--ink);border:4px solid #fff;
+  box-shadow:0 1px 4px rgba(0,0,0,.25);transform:translate(-50%,-50%);left:var(--t,0%);transition:left .6s}
+.ticks{position:relative;height:18px;margin-top:6px;font-size:11px;color:var(--mute);font-weight:600}
+.ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.ticks span:first-child{transform:none} .ticks span:last-child{transform:translateX(-100%)}
+.relays{display:flex;flex-direction:column;gap:10px}
+.relay{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;background:var(--bg);transition:background .3s}
+.lamp{width:16px;height:16px;border-radius:50%;background:#C7C7CC;transition:.3s}
+.relay.on{background:#E6F6EC}
+.relay.on .lamp{background:var(--ok);box-shadow:0 0 0 5px rgba(31,168,85,.18),0 0 14px rgba(31,168,85,.6)}
+.relay b{display:block;font-size:14px}
+.relay .sub{font-size:12px}
+.state{font-weight:700;font-size:13px}
+.relay.on .state{color:var(--ok)}
+.sw{width:46px;height:28px;border-radius:999px;background:#C7C7CC;position:relative;transition:.25s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:.25s}
+.sw[aria-checked="true"]{background:var(--ok)} .sw[aria-checked="true"]::after{left:21px}
+.sw:disabled{opacity:.5}
+.lastChange{font-size:12px;color:var(--mute);margin-top:auto}
+.wq{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.wq > div{background:var(--bg);border-radius:12px;padding:8px 10px}
+.wq .v{font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}
+.wq .na{color:#AEAEB2;font-weight:500;font-size:12px}
+
+/* ---------- màn nhỏ: cho phép cuộn ---------- */
+@media (max-width:1000px),(max-height:600px){
+  .app{height:auto;min-height:100dvh}
+  .grid{grid-template-columns:1fr}
+  .chartBox{height:260px;flex:none}
+  .tile{min-height:130px}
+}
+@media (max-width:1000px){ .top{flex-wrap:wrap} .ago{display:none} }
+@media (prefers-reduced-motion:reduce){ *{transition:none!important} }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">Trạm quan trắc<small id="dev">esp32s3_water_01</small></div>
+    <span class="pill" id="pill"><i></i><span id="pillText">Đang kết nối</span></span>
+    <span class="ago" id="ago"></span>
+    <nav><a href="/download_csv">Tải dữ liệu CSV</a><a href="/logout" id="logoutBtn" hidden>Đăng xuất</a></nav>
+  </header>
+  <div class="alert" id="alert" role="status"></div>
+
+  <main class="grid">
+    <!-- trái: số đo -->
+    <section class="col">
+      <div class="panel tile water">
+        <div class="k">Nhiệt độ nước</div>
+        <div class="big"><span id="tw">--</span><span class="unit">°C</span></div>
+        <div class="sub"><span class="trend" id="twTrend"></span> <span id="twSub">DS18B20, đầu dò nhúng nước</span></div>
+      </div>
+      <div class="panel tile air">
+        <div class="k">Không khí (AHT20)</div>
+        <div class="pair">
+          <div class="mid"><span id="ta">--</span><span class="unit">°C</span></div>
+          <div class="mid hum"><span id="rh">--</span><span class="unit">%</span></div>
+        </div>
+        <div class="sub" id="dew">Điểm sương: --</div>
+      </div>
+      <div class="panel tile">
+        <div class="k">Nguồn điện (INA226)</div>
+        <div class="trio">
+          <div><div class="mid" id="vV">--</div><div class="sub">V</div></div>
+          <div><div class="mid" id="vI">--</div><div class="sub">mA</div></div>
+          <div><div class="mid" id="vP">--</div><div class="sub">mW</div></div>
+        </div>
+        <div class="sub" id="inaLine"> </div>
+      </div>
+    </section>
+
+    <!-- giữa: biểu đồ + dự báo -->
+    <section class="col">
+      <div class="panel chartP">
+        <div class="chartHead">
+          <h2>Diễn biến gần đây</h2>
+          <button class="chip" data-ds="0" aria-pressed="true"><i style="background:var(--water)"></i>Nước</button>
+          <button class="chip" data-ds="1" aria-pressed="true"><i style="background:var(--air)"></i>Không khí</button>
+          <button class="chip" data-ds="2" aria-pressed="true"><i style="background:var(--hum)"></i>Độ ẩm</button>
+        </div>
+        <div class="chartBox"><canvas id="chart" aria-label="Biểu đồ nhiệt độ và độ ẩm"></canvas></div>
+      </div>
+      <div class="panel fc" id="fc">
+        <div><div class="k">Sau 5 phút</div><div class="mid" id="p5">--</div></div>
+        <div><div class="k">Sau 15 phút</div><div class="mid" id="p15">--</div></div>
+        <div class="advice"><b id="fcHead">Dự báo nhiệt độ nước</b><span id="advice">Đang thu thập dữ liệu.</span></div>
+      </div>
+    </section>
+
+    <!-- phải: relay -->
+    <section class="col">
+      <div class="panel relayP">
+        <div>
+          <div class="relayHead">
+            <h2>Điều khiển relay</h2>
+            <div class="seg" role="radiogroup" aria-label="Chế độ điều khiển">
+              <button role="radio" data-mode="local" aria-checked="false">Local</button>
+              <button role="radio" data-mode="remote" aria-checked="false">Remote</button>
+            </div>
+          </div>
+          <div class="mode" id="mode">Đang chờ dữ liệu từ trạm</div>
+        </div>
+        <div class="gauge" id="gauge" hidden>
+          <div class="gNow"><span class="k" id="gSrc">Nhiệt độ không khí</span><b id="gVal">--</b></div>
+          <div class="track" id="track"><div class="mark"></div></div>
+          <div class="ticks" id="ticks"></div>
+        </div>
+        <div class="relays">
+          <div class="relay" id="row1">
+            <span class="lamp"></span>
+            <div><b>Relay 1</b><span class="sub" id="r1Sub"> </span></div>
+            <span class="state" id="r1State">--</span>
+            <button class="sw" id="r1" role="switch" aria-checked="false" aria-label="Bật tắt Relay 1" hidden></button>
+          </div>
+          <div class="relay" id="row2">
+            <span class="lamp"></span>
+            <div><b>Relay 2</b><span class="sub" id="r2Sub"> </span></div>
+            <span class="state" id="r2State">--</span>
+            <button class="sw" id="r2" role="switch" aria-checked="false" aria-label="Bật tắt Relay 2" hidden></button>
+          </div>
+        </div>
+        <div class="lastChange" id="lastChange"> </div>
+      </div>
+      <div class="panel">
+        <div class="k" style="margin-bottom:8px">Chất lượng nước</div>
+        <div class="wq">
+          <div><div class="sub">Độ mặn</div><div class="v" id="wSal"><span class="na">chưa lắp</span></div></div>
+          <div><div class="sub">pH</div><div class="v" id="wPh"><span class="na">chưa lắp</span></div></div>
+          <div><div class="sub">EC</div><div class="v" id="wEc"><span class="na">chưa lắp</span></div></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = (v,d) => (v===null||v===undefined||isNaN(v)) ? '--' : Number(v).toFixed(d).replace('.', ',');
+const RISK = {NORMAL:'Bình thường', WARNING:'Cần theo dõi', CRITICAL:'Nguy hiểm'};
+let last = null, busy = {1:false,2:false}, down = 0, prevR = {};
+
+/* ---------- biểu đồ: nước, không khí (trục trái) + độ ẩm (trục phải) + vạch ngưỡng ---------- */
+const thr = {id:'thr', afterDatasetsDraw(c){
+  const L = c.options.plugins.thr.lines || [], y = c.scales.y, a = c.chartArea, x = c.ctx;
+  L.forEach(l => {
+    const py = y.getPixelForValue(l.v); if (py < a.top || py > a.bottom) return;
+    x.save(); x.strokeStyle = l.c; x.fillStyle = l.c; x.setLineDash([6,5]); x.lineWidth = 1.4;
+    x.beginPath(); x.moveTo(a.left, py); x.lineTo(a.right, py); x.stroke();
+    x.font = "600 11px 'Be Vietnam Pro', sans-serif"; x.textAlign = 'right'; x.fillText(l.label, a.right - 4, py - 5);
+    x.restore();
+  });
+}};
+Chart.defaults.font.family = "'Be Vietnam Pro', system-ui, sans-serif";
+const line = (color, axis, w) => ({data:[], borderColor:color, backgroundColor:color, borderWidth:w, pointRadius:0, tension:.3, yAxisID:axis, spanGaps:true});
+const chart = new Chart($('chart'), {
+  type:'line', plugins:[thr],
+  data:{labels:[], datasets:[line('#0A66D8','y',2.5), line('#E8790A','y',2.5), line('#0F9D8A','y1',1.5)]},
+  options:{animation:false, maintainAspectRatio:false, interaction:{mode:'index', intersect:false},
+    plugins:{legend:{display:false}, thr:{lines:[]},
+      tooltip:{backgroundColor:'rgba(29,29,31,.92)', padding:10, cornerRadius:10,
+        callbacks:{label:i => ['Nước ','Không khí ','Độ ẩm '][i.datasetIndex] + fmt(i.parsed.y, i.datasetIndex===2?1:2) + (i.datasetIndex===2?' %':' °C')}}},
+    scales:{
+      x:{grid:{display:false}, border:{display:false}, ticks:{color:'#86868B', maxTicksLimit:6, maxRotation:0}},
+      y:{grid:{color:'rgba(0,0,0,.06)'}, border:{display:false}, grace:'5%', title:{display:true, text:'°C', color:'#86868B'},
+         ticks:{color:'#86868B', maxTicksLimit:6, callback:v => fmt(v,1)}},
+      y1:{position:'right', min:0, max:100, grid:{display:false}, border:{display:false}, title:{display:true, text:'%', color:'#86868B'},
+          ticks:{color:'#86868B', maxTicksLimit:6}}}}
+});
+document.querySelectorAll('.chip').forEach(b => b.onclick = () => {
+  const i = +b.dataset.ds, on = b.getAttribute('aria-pressed') !== 'true';
+  b.setAttribute('aria-pressed', on); chart.setDatasetVisibility(i, on); chart.update();
+});
+
+function drawChart(d){
+  const h = d.history, s = d.latest;
+  chart.data.labels = h.map(p => p.time);
+  chart.data.datasets[0].data = h.map(p => p.temperature);
+  chart.data.datasets[1].data = h.map(p => p.air_temp ?? null);
+  chart.data.datasets[2].data = h.map(p => p.humidity ?? null);
+  const L = [];
+  if (s.auto_mode === true){
+    L.push({v:+s.nguong1, c:'#C98500', label:`Relay 1 bật ≥ ${fmt(s.nguong1,0)} °C`});
+    L.push({v:+s.nguong2, c:'#E5484D', label:`Relay 2 bật ≥ ${fmt(s.nguong2,0)} °C`});
+    chart.options.scales.y.suggestedMax = +s.nguong2 + 1;
+  } else chart.options.scales.y.suggestedMax = undefined;
+  chart.options.plugins.thr.lines = L;
+  chart.update();
+}
+
+/* ---------- thước nhiệt độ so với 2 ngưỡng ---------- */
+function drawGauge(s){
+  const auto = s.auto_mode === true; $('gauge').hidden = !auto; if (!auto) return;
+  const water = s.auto_src === 'water', t = water ? s.temperature : s.air_temp;
+  const n1 = +s.nguong1, n2 = +s.nguong2, tv = (t == null) ? null : +t;
+  const lo = Math.min(20, Math.floor((tv ?? n1) - 2)), hi = Math.max(n2 + 4, Math.ceil((tv ?? n1) + 2));
+  const pos = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
+  const tr = $('track');
+  tr.style.setProperty('--a', pos(n1) + '%'); tr.style.setProperty('--b', pos(n2) + '%');
+  tr.style.setProperty('--t', (tv == null ? 0 : pos(tv)) + '%');
+  tr.querySelector('.mark').hidden = tv == null;
+  $('gSrc').textContent = water ? 'Nhiệt độ nước' : 'Nhiệt độ không khí';
+  $('gVal').textContent = fmt(tv, 1) + ' °C';
+  $('ticks').innerHTML = [[lo, lo + '°'], [n1, fmt(n1,0) + '°'], [n2, fmt(n2,0) + '°'], [hi, hi + '°']]
+    .map(([v,txt]) => `<span style="left:${pos(v)}%">${txt}</span>`).join('');
+}
+
+/* ---------- relay ---------- */
+async function setRelay(ch, on){
+  busy[ch] = true; $('r'+ch).disabled = true; $('r'+ch).setAttribute('aria-checked', on);
+  try{
+    const r = await fetch('/api/relay/'+ch, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({on})});
+    if (r.status === 401){ location.href = '/login'; return; }
+    if (!r.ok) throw 0;
+  }catch(e){ showAlert('Không gửi được lệnh tới máy chủ. Kiểm tra kết nối mạng rồi thử lại.'); }
+  finally{ busy[ch] = false; $('r'+ch).disabled = false; poll(); }
+}
+[1,2].forEach(ch => $('r'+ch).onclick = () => { if (!busy[ch] && last) setRelay(ch, !last.relay_control['relay'+ch]); });
+
+/* ---------- chế độ Local / Remote ---------- */
+let modeBusy = false;
+document.querySelectorAll('.seg button').forEach(b => b.onclick = async () => {
+  if (modeBusy) return; modeBusy = true;
+  document.querySelectorAll('.seg button').forEach(x => { x.disabled = true; x.setAttribute('aria-checked', x === b); });
+  try{
+    const r = await fetch('/api/mode', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({mode:b.dataset.mode})});
+    if (r.status === 401){ location.href = '/login'; return; }
+    if (!r.ok) throw 0;
+  }catch(e){ showAlert('Không đổi được chế độ. Kiểm tra kết nối mạng rồi thử lại.'); }
+  finally{ modeBusy = false; document.querySelectorAll('.seg button').forEach(x => x.disabled = false); poll(); }
+});
+
+function renderRelays(d){
+  const s = d.latest, auto = s.auto_mode === true;
+  const want = d.relay_control.mode || (auto ? 'local' : 'remote');
+  if (!modeBusy) document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-checked', x.dataset.mode === want));
+  const pending = s.online && s.auto_mode !== undefined && (want === 'local') !== auto;
+  $('mode').classList.toggle('wait', pending);
+  $('mode').textContent = pending ? `Đang chờ trạm chuyển sang ${want === 'local' ? 'Local' : 'Remote'}...`
+    : auto ? `Local: trạm tự bật relay theo nhiệt độ ${s.auto_src === 'water' ? 'nước' : 'không khí'}, chạy cả khi mất mạng.`
+    : 'Remote: bật, tắt relay bằng công tắc bên dưới.';
+  [1,2].forEach(ch => {
+    const got = !!s['relay'+ch], want = !!d.relay_control['relay'+ch], on = auto ? got : want;
+    $('row'+ch).classList.toggle('on', on);
+    $('r'+ch+'State').textContent = on ? 'Đang bật' : 'Đang tắt';
+    $('r'+ch+'State').hidden = !auto;
+    $('r'+ch).hidden = auto;
+    if (!busy[ch]) $('r'+ch).setAttribute('aria-checked', want);
+    let sub;
+    if (auto) sub = `Bật khi ≥ ${fmt(ch === 1 ? s.nguong1 : s.nguong2, 0)} °C, tắt khi giảm 0,5 °C`;
+    else if (!s.online) sub = 'Trạm mất tín hiệu';
+    else if (d.relay_feedback && want !== got) sub = `Đang chờ trạm ${want ? 'bật' : 'tắt'}...`;
+    else sub = 'Trạm đã xác nhận';
+    $('r'+ch+'Sub').textContent = sub;
+    if (prevR[ch] !== undefined && prevR[ch] !== got)
+      $('lastChange').textContent = `Relay ${ch} ${got ? 'bật' : 'tắt'} lúc ${new Date().toTimeString().slice(0,8)}`;
+    prevR[ch] = got;
+  });
+}
+
+/* ---------- vẽ toàn màn hình ---------- */
+function showAlert(t){ $('alert').textContent = t; $('alert').classList.add('show'); }
+function render(d){
+  last = d; const s = d.latest, ai = d.ai;
+  $('dev').textContent = s.device_id || '';
+  $('logoutBtn').hidden = !d.remote;
+  $('pill').className = 'pill ' + (s.online ? 'on' : 'off');
+  $('pillText').textContent = s.online ? 'Trực tuyến' : 'Mất tín hiệu';
+  $('ago').textContent = d.last_seen_s == null ? '' : s.online ? `Cập nhật ${Math.max(0, Math.round(d.last_seen_s))} giây trước` : `Lần cuối ${s.last_update}`;
+  if (!s.online) showAlert(d.last_seen_s == null ? 'Chưa nhận được dữ liệu từ trạm. Kiểm tra ESP32 đã cấp nguồn và vào Wi-Fi.' : `Trạm không gửi dữ liệu từ ${s.last_update}. Kiểm tra nguồn ESP32 hoặc Wi-Fi.`);
+  else $('alert').classList.remove('show');
+
+  // nước
+  $('tw').textContent = fmt(s.temperature, 2);
+  const sl = ai.slope_per_min || 0;
+  $('twTrend').textContent = ai.temp_5m === null ? '' : Math.abs(sl) < .02 ? 'Ổn định.' : sl > 0 ? `↑ ${fmt(sl,2)} °C/phút.` : `↓ ${fmt(-sl,2)} °C/phút.`;
+  // không khí
+  $('ta').textContent = fmt(s.air_temp, 1); $('rh').textContent = fmt(s.humidity, 0);
+  if (s.air_temp != null && s.humidity != null && s.humidity > 0){
+    const g = Math.log(s.humidity/100) + 17.62*s.air_temp/(243.12 + +s.air_temp);
+    $('dew').textContent = `Điểm sương ${fmt(243.12*g/(17.62 - g), 1)} °C`;
+  } else $('dew').textContent = 'Chưa có dữ liệu AHT20';
+  // nguồn
+  $('vV').textContent = fmt(s.voltage_v, 2); $('vI').textContent = fmt(s.current_ma, 1); $('vP').textContent = fmt(s.power_mw, 0);
+  $('inaLine').textContent = s.ina226_active ? ' ' : 'Không đọc được INA226, kiểm tra dây SDA/SCL.';
+  // chất lượng nước
+  const wq = (id, v, dec) => { if (v != null) $(id).textContent = fmt(v, dec); };
+  wq('wSal', s.salinity_ppt, 2); wq('wPh', s.ph, 2); wq('wEc', s.ec_ms_cm, 2);
+  // dự báo
+  $('fc').className = 'panel fc ' + ai.risk_level;
+  $('p5').textContent = ai.temp_5m === null ? '--' : fmt(ai.temp_5m, 1) + '°';
+  $('p15').textContent = ai.temp_15m === null ? '--' : fmt(ai.temp_15m, 1) + '°';
+  $('fcHead').textContent = ai.temp_5m === null ? 'Dự báo nhiệt độ nước' : `Dự báo nhiệt độ nước: ${RISK[ai.risk_level] || ''}`;
+  $('advice').textContent = ai.advice || '';
+
+  drawChart(d); drawGauge(s); renderRelays(d);
+}
+
+async function poll(){
+  try{
+    const r = await fetch('/api/state', {cache:'no-store'});
+    if (r.status === 401){ location.href = '/login'; return; }
+    down = 0; render(await r.json());
+  }catch(e){
+    if (++down === 3){ showAlert('Không kết nối được máy chủ. Laptop có thể đang tắt, đang ngủ hoặc mất mạng.');
+      $('pill').className = 'pill off'; $('pillText').textContent = 'Mất máy chủ'; }
+  }
+}
+setInterval(poll, 1000); poll();
+</script>
+</body>
+</html>

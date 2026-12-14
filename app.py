@@ -181,7 +181,12 @@ def run_ai_forecast():
 @app.route("/")
 @login_required()
 def index():
-    resp = send_file(DASHBOARD_FILE, mimetype="text/html")
+    # Chap nhan ca 2 cach tai len GitHub: giao_dien/dashboard.html hoac dashboard.html o ngoai cung
+    path = next((p for p in (DASHBOARD_FILE, os.path.join(BASE_DIR, "dashboard.html")) if os.path.isfile(p)), None)
+    if not path:
+        return ("Thiếu file dashboard.html trong repo GitHub. Tải file giao_dien/dashboard.html lên repo, "
+                "Render sẽ tự deploy lại sau 2-3 phút.", 500, {"Content-Type": "text/plain; charset=utf-8"})
+    resp = send_file(path, mimetype="text/html")
     resp.headers["Cache-Control"] = "no-cache"
     return resp
 

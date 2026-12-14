@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: tram-esp32
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r requirements.txt
+    # 1 worker vi du lieu tram luu trong bo nho; 8 luong de phuc vu nhieu nguoi xem cung luc
+    startCommand: gunicorn app:app --workers 1 --threads 8 --timeout 60
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: TZ
+        value: Asia/Ho_Chi_Minh
+      - key: SECRET_KEY
+        generateValue: true
+      - key: APP_PASSWORD
+        sync: false
+      - key: DEVICE_KEY
+        sync: false

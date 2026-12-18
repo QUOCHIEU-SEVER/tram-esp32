@@ -108,7 +108,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
 .sw[aria-checked="true"]{background:var(--ok)} .sw[aria-checked="true"]::after{left:21px}
 .sw:disabled{opacity:.5}
 .lastChange{font-size:12px;color:var(--mute);margin-top:auto}
-.wq{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.wq{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .wq > div{background:var(--bg);border-radius:12px;padding:8px 10px}
 .wq .v{font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}
 .wq .na{color:#AEAEB2;font-weight:500;font-size:12px}
@@ -214,11 +214,12 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
         <div class="lastChange" id="lastChange"> </div>
       </div>
       <div class="panel">
-        <div class="k" style="margin-bottom:8px">Chất lượng nước</div>
+        <div class="k" style="margin-bottom:8px">Nước và đất</div>
         <div class="wq">
           <div><div class="sub">Độ mặn</div><div class="v" id="wSal"><span class="na">chưa lắp</span></div></div>
           <div><div class="sub">pH</div><div class="v" id="wPh"><span class="na">chưa lắp</span></div></div>
           <div><div class="sub">EC</div><div class="v" id="wEc"><span class="na">chưa lắp</span></div></div>
+          <div><div class="sub">Ẩm đất</div><div class="v" id="wSoil"><span class="na">chưa lắp</span></div></div>
         </div>
       </div>
     </section>
@@ -377,6 +378,7 @@ function render(d){
   // chất lượng nước
   const wq = (id, v, dec) => { if (v != null) $(id).textContent = fmt(v, dec); };
   wq('wSal', s.salinity_ppt, 2); wq('wPh', s.ph, 2); wq('wEc', s.ec_ms_cm, 2);
+  if (s.soil_pct != null) $('wSoil').textContent = fmt(s.soil_pct, 0) + ' %';
   // dự báo
   $('fc').className = 'panel fc ' + ai.risk_level;
   $('p5').textContent = ai.temp_5m === null ? '--' : fmt(ai.temp_5m, 1) + '°';

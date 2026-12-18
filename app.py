@@ -143,7 +143,7 @@ last_seen_dt = None
 # None = chua biet -> lay theo che do tram bao len lan dau (tram nho che do trong flash)
 relay_control = {"relay1": False, "relay2": False, "mode": None}
 relay_feedback = False
-OPTIONAL_FIELDS = ("salinity_ppt", "ph", "ec_ms_cm", "humidity", "air_temp")
+OPTIONAL_FIELDS = ("salinity_ppt", "ph", "ec_ms_cm", "humidity", "air_temp", "soil_pct")
 LOCAL_SRC, LOCAL_N1, LOCAL_N2 = "water", 30.0, 33.0
 
 def run_ai_forecast():
@@ -297,9 +297,9 @@ def telemetry():
         w = csv.writer(f)
         if new_file:
             w.writerow(["timestamp", "temperature_c", "air_temp_c", "humidity_pct", "voltage_v", "current_ma",
-                        "power_mw", "mode", "relay1", "relay2"])
+                        "power_mw", "soil_pct", "mode", "relay1", "relay2"])
         w.writerow([now_str, temp, extra.get("air_temp"), extra.get("humidity"), volt, curr, powr,
-                    st_mode, latest_data["relay1"], latest_data["relay2"]])
+                    extra.get("soil_pct"), st_mode, latest_data["relay1"], latest_data["relay2"]])
     return jsonify(relay_control)
 
 if __name__ == "__main__":

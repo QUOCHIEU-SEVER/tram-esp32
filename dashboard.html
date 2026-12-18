@@ -112,6 +112,13 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
 .wq > div{background:var(--bg);border-radius:12px;padding:8px 10px}
 .wq .v{font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}
 .wq .na{color:#AEAEB2;font-weight:500;font-size:12px}
+.soilCal{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.soilCal .sub{font-size:12px}
+.calBtns{display:flex;gap:6px}
+.btnSm{flex:1;padding:7px 8px;border-radius:10px;background:var(--bg);font-size:12px;font-weight:600;transition:background .2s}
+.btnSm:hover{background:#E4E4E8}
+.btnSm:disabled{opacity:.5;cursor:wait}
+#soilMsg.wait{color:#B26A00;font-weight:600}
 
 /* ---------- màn nhỏ: cho phép cuộn ---------- */
 @media (max-width:1000px),(max-height:600px){
@@ -220,6 +227,14 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
           <div><div class="sub">pH</div><div class="v" id="wPh"><span class="na">chưa lắp</span></div></div>
           <div><div class="sub">EC</div><div class="v" id="wEc"><span class="na">chưa lắp</span></div></div>
           <div><div class="sub">Ẩm đất</div><div class="v" id="wSoil"><span class="na">chưa lắp</span></div></div>
+        </div>
+        <div class="soilCal" id="soilCal" hidden>
+          <div class="sub" id="soilInfo"> </div>
+          <div class="calBtns">
+            <button class="btnSm" data-p="dry" title="Lau khô đầu dò, để yên ngoài không khí hoặc cắm trong đất khô rồi bấm">Đặt mốc khô (0 %)</button>
+            <button class="btnSm" data-p="wet" title="Nhúng đầu dò vào nước tới vạch trắng rồi bấm">Đặt mốc ướt (100 %)</button>
+          </div>
+          <div class="sub" id="soilMsg">Đầu dò khô thì bấm mốc khô, nhúng nước tới vạch trắng thì bấm mốc ướt.</div>
         </div>
       </div>
     </section>
@@ -350,6 +365,28 @@ function renderRelays(d){
   });
 }
 
+/* ---------- hiệu chuẩn độ ẩm đất ---------- */
+let calBusy = false;
+document.querySelectorAll('.btnSm').forEach(b => b.onclick = async () => {
+  if (calBusy) return; calBusy = true;
+  document.querySelectorAll('.btnSm').forEach(x => x.disabled = true);
+  try{
+    const r = await fetch('/api/soil_cal', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({point:b.dataset.p})});
+    if (r.status === 401){ location.href = '/login'; return; }
+    if (!r.ok) throw 0;
+  }catch(e){ showAlert('Không gửi được lệnh đặt mốc. Kiểm tra kết nối mạng rồi thử lại.'); }
+  finally{ calBusy = false; document.querySelectorAll('.btnSm').forEach(x => x.disabled = false); poll(); }
+});
+function renderSoilCal(d){
+  const s = d.latest, pend = d.relay_control.soil_cal;
+  $('soilCal').hidden = s.soil_mv == null && s.soil_dry == null;
+  $('soilInfo').textContent = `Tín hiệu ${fmt(s.soil_mv, 0)} mV. Mốc khô ${fmt(s.soil_dry, 0)} mV, mốc ướt ${fmt(s.soil_wet, 0)} mV`;
+  const m = $('soilMsg');
+  m.classList.toggle('wait', !!pend);
+  m.textContent = pend ? `Đang chờ trạm đặt mốc ${pend.point === 'dry' ? 'khô' : 'ướt'}...`
+    : (s.soil_cal_msg || 'Đầu dò khô thì bấm mốc khô, nhúng nước tới vạch trắng thì bấm mốc ướt.');
+}
+
 /* ---------- vẽ toàn màn hình ---------- */
 function showAlert(t){ $('alert').textContent = t; $('alert').classList.add('show'); }
 function render(d){
@@ -378,7 +415,9 @@ function render(d){
   // chất lượng nước
   const wq = (id, v, dec) => { if (v != null) $(id).textContent = fmt(v, dec); };
   wq('wSal', s.salinity_ppt, 2); wq('wPh', s.ph, 2); wq('wEc', s.ec_ms_cm, 2);
-  if (s.soil_pct != null) $('wSoil').textContent = fmt(s.soil_pct, 0) + ' %';
+  $('wSoil').innerHTML = s.soil_pct != null ? fmt(s.soil_pct, 0) + ' %'
+    : (s.soil_mv != null ? '<span class="na">chưa hiệu chuẩn</span>' : '<span class="na">chưa lắp</span>');
+  renderSoilCal(d);
   // dự báo
   $('fc').className = 'panel fc ' + ai.risk_level;
   $('p5').textContent = ai.temp_5m === null ? '--' : fmt(ai.temp_5m, 1) + '°';

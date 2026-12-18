@@ -141,7 +141,8 @@ latest_data = {
 last_seen_dt = None
 # mode: "local" = ESP32 tu bat relay theo nhiet do; "remote" = bam tay tren web
 # None = chua biet -> lay theo che do tram bao len lan dau (tram nho che do trong flash)
-relay_control = {"relay1": False, "relay2": False, "mode": None}
+relay_control = {"relay1": False, "relay2": False, "mode": None,
+                 "soil_cal": None}   # lenh dat moc do am dat dang cho tram lam: {"id": ..., "point": "dry"/"wet"}
 relay_feedback = False
 OPTIONAL_FIELDS = ("salinity_ppt", "ph", "ec_ms_cm", "humidity", "air_temp", "soil_pct")
 LOCAL_SRC, LOCAL_N1, LOCAL_N2 = "water", 30.0, 33.0
@@ -228,6 +229,18 @@ def api_mode():
     relay_control["mode"] = mode
     return jsonify(relay_control)
 
+@app.route("/api/soil_cal", methods=["POST"])
+@login_required(api=True)
+def api_soil_cal():
+    # Dat moc do am dat: "dry" = dau do dang kho (0 %), "wet" = dang nhung nuoc (100 %)
+    point = (request.get_json(silent=True) or {}).get("point")
+    if point not in ("dry", "wet"):
+        return jsonify({"error": "point phải là dry hoặc wet"}), 400
+    # id theo thoi gian: khong trung voi lenh cu ma tram da luu, ke ca khi server khoi dong lai
+    relay_control["soil_cal"] = {"id": int(time.time()), "point": point}
+    latest_data["soil_cal_msg"] = None
+    return jsonify(relay_control)
+
 @app.route("/download_csv")
 @login_required()
 def download_csv():
@@ -272,6 +285,17 @@ def telemetry():
             except (TypeError, ValueError):
                 pass
     latest_data.update(extra)
+    if "soil_pct" not in p:                 # cam bien dat bi rut / dut day -> khong giu so cu
+        latest_data.pop("soil_pct", None)
+
+    # Do am dat: tin hieu (mV) va 2 moc hieu chuan tram dang dung
+    for k in ("soil_mv", "soil_dry", "soil_wet"):
+        latest_data[k] = p.get(k)
+    cal = relay_control.get("soil_cal")
+    if cal and p.get("soil_cal_ack") == cal["id"]:
+        relay_control["soil_cal"] = None
+        ten = "khô (0 %)" if cal["point"] == "dry" else "ướt (100 %)"
+        latest_data["soil_cal_msg"] = f"Đã đặt mốc {ten} lúc {t_short}"
 
     st_mode = p.get("mode")
     if st_mode in ("local", "remote"):

@@ -137,6 +137,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
     <div class="brand">Trạm quan trắc<small id="dev">esp32s3_water_01</small></div>
     <span class="pill" id="pill"><i></i><span id="pillText">Đang kết nối</span></span>
     <span class="ago" id="ago"></span>
+    <span class="ago" id="diag"></span>
     <nav><a href="/download_csv">Tải dữ liệu CSV</a><a href="/logout" id="logoutBtn" hidden>Đăng xuất</a></nav>
   </header>
   <div class="alert" id="alert" role="status"></div>
@@ -396,6 +397,16 @@ function render(d){
   $('pill').className = 'pill ' + (s.online ? 'on' : 'off');
   $('pillText').textContent = s.online ? 'Trực tuyến' : 'Mất tín hiệu';
   $('ago').textContent = d.last_seen_s == null ? '' : s.online ? `Cập nhật ${Math.max(0, Math.round(d.last_seen_s))} giây trước` : `Lần cuối ${s.last_update}`;
+  // chẩn đoán: trạm chạy liên tục bao lâu, lần khởi động trước vì sao, sóng Wi-Fi
+  const RST = {POWERON:'vừa cấp điện', BROWNOUT:'sụt nguồn', WDT:'treo, tự khởi động lại', PANIC:'lỗi phần mềm',
+               SW:'tự khởi động lại do mất server', EXT:'bấm nút RST', OTHER:'lý do khác'};
+  if (s.uptime_s != null){
+    const u = +s.uptime_s, h = Math.floor(u/3600), mi = Math.floor(u%3600/60);
+    const sig = s.rssi == null ? '' : s.rssi > -67 ? 'mạnh' : s.rssi > -75 ? 'trung bình' : 'yếu';
+    $('diag').textContent = `Chạy liên tục ${h ? h + ' giờ ' : ''}${mi} phút, khởi động lần trước do ${RST[s.rst] || s.rst}`
+      + (sig ? `. Wi-Fi ${sig} (${s.rssi} dBm)` : '');
+    $('diag').style.color = (s.rst === 'BROWNOUT' || s.rst === 'WDT' || s.rst === 'PANIC') ? '#B26A00' : '';
+  }
   if (!s.online) showAlert(d.last_seen_s == null ? 'Chưa nhận được dữ liệu từ trạm. Kiểm tra ESP32 đã cấp nguồn và vào Wi-Fi.' : `Trạm không gửi dữ liệu từ ${s.last_update}. Kiểm tra nguồn ESP32 hoặc Wi-Fi.`);
   else $('alert').classList.remove('show');
 

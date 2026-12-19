@@ -288,8 +288,8 @@ def telemetry():
     if "soil_pct" not in p:                 # cam bien dat bi rut / dut day -> khong giu so cu
         latest_data.pop("soil_pct", None)
 
-    # Do am dat: tin hieu (mV) va 2 moc hieu chuan tram dang dung
-    for k in ("soil_mv", "soil_dry", "soil_wet"):
+    # Do am dat: tin hieu (mV) va 2 moc hieu chuan tram dang dung; chan doan: ly do khoi dong, thoi gian chay, song Wi-Fi
+    for k in ("soil_mv", "soil_dry", "soil_wet", "rst", "uptime_s", "rssi"):
         latest_data[k] = p.get(k)
     cal = relay_control.get("soil_cal")
     if cal and p.get("soil_cal_ack") == cal["id"]:

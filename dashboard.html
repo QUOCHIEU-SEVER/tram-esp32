@@ -108,6 +108,16 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
 .sw[aria-checked="true"]{background:var(--ok)} .sw[aria-checked="true"]::after{left:21px}
 .sw:disabled{opacity:.5}
 .lastChange{font-size:12px;color:var(--mute);margin-top:auto}
+.fanIco{width:18px;height:18px;fill:#C7C7CC;transition:fill .3s}
+.fanRow.on .fanIco{fill:var(--ok);animation:spin var(--spd,1.2s) linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.fanCtl{display:flex;align-items:center;gap:8px;padding:0 2px}
+.fanCtl input[type=range]{flex:1;min-width:0;accent-color:var(--ok);cursor:pointer}
+.fanBtns{display:flex;gap:4px}
+.fanBtns .btnSm{flex:none;padding:6px 8px}
+.relayP .relays{gap:8px}
+.relayP .relay{padding:9px 12px}
+.relayP{overflow:auto}
 .wq{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .wq > div{background:var(--bg);border-radius:12px;padding:8px 10px}
 .wq .v{font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}
@@ -128,7 +138,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
   .tile{min-height:130px}
 }
 @media (max-width:1000px){ .top{flex-wrap:wrap} .ago{display:none} }
-@media (prefers-reduced-motion:reduce){ *{transition:none!important} }
+@media (prefers-reduced-motion:reduce){ *{transition:none!important} .fanRow.on .fanIco{animation:none} }
 </style>
 </head>
 <body>
@@ -151,7 +161,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
         <div class="sub"><span class="trend" id="twTrend"></span> <span id="twSub">DS18B20, đầu dò nhúng nước</span></div>
       </div>
       <div class="panel tile air">
-        <div class="k">Không khí (AHT20)</div>
+        <div class="k">Không khí (<span id="airName">AHT20</span>)</div>
         <div class="pair">
           <div class="mid"><span id="ta">--</span><span class="unit">°C</span></div>
           <div class="mid hum"><span id="rh">--</span><span class="unit">%</span></div>
@@ -217,6 +227,19 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
             <div><b>Relay 2</b><span class="sub" id="r2Sub"> </span></div>
             <span class="state" id="r2State">--</span>
             <button class="sw" id="r2" role="switch" aria-checked="false" aria-label="Bật tắt Relay 2" hidden></button>
+          </div>
+          <div class="relay fanRow" id="rowFan">
+            <svg class="fanIco" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7 2 0 2.5 2 1.5 3.5L14 10zM14 12c4 0 7 1 7 4 0 2-2 2.5-3.5 1.5L14 14zM12 14c0 4-1 7-4 7-2 0-2.5-2-1.5-3.5L10 14zM10 12c-4 0-7-1-7-4 0-2 2-2.5 3.5-1.5L10 10z"/></svg>
+            <div><b>Quạt 12V</b><span class="sub" id="fanSub"> </span></div>
+            <span class="state" id="fanState">--</span>
+          </div>
+          <div class="fanCtl" id="fanCtl" hidden>
+            <input type="range" id="fanRange" min="0" max="100" step="5" value="0" aria-label="Tốc độ quạt (%)">
+            <div class="fanBtns">
+              <button class="btnSm" data-f="0">Tắt</button>
+              <button class="btnSm" data-f="50">50 %</button>
+              <button class="btnSm" data-f="100">100 %</button>
+            </div>
           </div>
         </div>
         <div class="lastChange" id="lastChange"> </div>
@@ -366,17 +389,49 @@ function renderRelays(d){
   });
 }
 
+/* ---------- quạt 12V ---------- */
+let fanBusy = false, fanDrag = false;
+async function sendFan(pct){
+  fanBusy = true;
+  try{
+    const r = await fetch('/api/fan', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({pct})});
+    if (r.status === 401){ location.href = '/login'; return; }
+    if (!r.ok) throw 0;
+  }catch(e){ showAlert('Không gửi được lệnh quạt. Kiểm tra kết nối mạng rồi thử lại.'); }
+  finally{ fanBusy = false; poll(); }
+}
+$('fanRange').addEventListener('input', () => { fanDrag = true; $('fanState').textContent = $('fanRange').value + ' %'; });
+$('fanRange').addEventListener('change', () => { fanDrag = false; sendFan(+$('fanRange').value); });
+document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { $('fanRange').value = b.dataset.f; sendFan(+b.dataset.f); });
+
+function renderFan(d){
+  const s = d.latest, auto = s.auto_mode === true, got = s.fan_pct, want = d.relay_control.fan;
+  const on = (got || 0) > 0;
+  $('rowFan').classList.toggle('on', on);
+  $('rowFan').style.setProperty('--spd', on ? (2.4 - got / 100 * 2).toFixed(2) + 's' : '1s');   // quay nhanh theo tốc độ
+  if (!fanDrag) $('fanState').textContent = got == null ? '--' : on ? got + ' %' : 'Tắt';
+  $('fanCtl').hidden = auto || got == null;
+  if (!fanDrag && !fanBusy && want != null) $('fanRange').value = want;
+  let sub;
+  if (got == null) sub = 'Trạm chưa báo trạng thái quạt';
+  else if (auto) sub = `Tự động: chạy từ ${fmt(s.fan_t_on, 0)} °C, tối đa ở ${fmt(s.fan_t_full, 0)} °C`;
+  else if (!s.online) sub = 'Trạm mất tín hiệu';
+  else if (want != null && want !== got) sub = `Đang chờ trạm chỉnh ${want ? want + ' %' : 'tắt'}...`;
+  else sub = 'Kéo để chỉnh tốc độ';
+  $('fanSub').textContent = sub;
+}
+
 /* ---------- hiệu chuẩn độ ẩm đất ---------- */
 let calBusy = false;
-document.querySelectorAll('.btnSm').forEach(b => b.onclick = async () => {
+document.querySelectorAll('.calBtns .btnSm').forEach(b => b.onclick = async () => {
   if (calBusy) return; calBusy = true;
-  document.querySelectorAll('.btnSm').forEach(x => x.disabled = true);
+  document.querySelectorAll('.calBtns .btnSm').forEach(x => x.disabled = true);
   try{
     const r = await fetch('/api/soil_cal', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({point:b.dataset.p})});
     if (r.status === 401){ location.href = '/login'; return; }
     if (!r.ok) throw 0;
   }catch(e){ showAlert('Không gửi được lệnh đặt mốc. Kiểm tra kết nối mạng rồi thử lại.'); }
-  finally{ calBusy = false; document.querySelectorAll('.btnSm').forEach(x => x.disabled = false); poll(); }
+  finally{ calBusy = false; document.querySelectorAll('.calBtns .btnSm').forEach(x => x.disabled = false); poll(); }
 });
 function renderSoilCal(d){
   const s = d.latest, pend = d.relay_control.soil_cal;
@@ -419,7 +474,8 @@ function render(d){
   if (s.air_temp != null && s.humidity != null && s.humidity > 0){
     const g = Math.log(s.humidity/100) + 17.62*s.air_temp/(243.12 + +s.air_temp);
     $('dew').textContent = `Điểm sương ${fmt(243.12*g/(17.62 - g), 1)} °C`;
-  } else $('dew').textContent = 'Chưa có dữ liệu AHT20';
+  } else $('dew').textContent = 'Chưa có dữ liệu cảm biến không khí';
+  if (s.air_sensor && s.air_sensor !== '--') $('airName').textContent = s.air_sensor;
   // nguồn
   $('vV').textContent = fmt(s.voltage_v, 2); $('vI').textContent = fmt(s.current_ma, 1); $('vP').textContent = fmt(s.power_mw, 0);
   $('inaLine').textContent = s.ina226_active ? ' ' : 'Không đọc được INA226, kiểm tra dây SDA/SCL.';
@@ -436,7 +492,7 @@ function render(d){
   $('fcHead').textContent = ai.temp_5m === null ? 'Dự báo nhiệt độ nước' : `Dự báo nhiệt độ nước: ${RISK[ai.risk_level] || ''}`;
   $('advice').textContent = ai.advice || '';
 
-  drawChart(d); drawGauge(s); renderRelays(d);
+  drawChart(d); drawGauge(s); renderRelays(d); renderFan(d);
 }
 
 async function poll(){

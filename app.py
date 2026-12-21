@@ -142,6 +142,7 @@ last_seen_dt = None
 # mode: "local" = ESP32 tu bat relay theo nhiet do; "remote" = bam tay tren web
 # None = chua biet -> lay theo che do tram bao len lan dau (tram nho che do trong flash)
 relay_control = {"relay1": False, "relay2": False, "mode": None,
+                 "fan": 0,           # toc do quat 0..100 % (che do REMOTE)
                  "soil_cal": None}   # lenh dat moc do am dat dang cho tram lam: {"id": ..., "point": "dry"/"wet"}
 relay_feedback = False
 OPTIONAL_FIELDS = ("salinity_ppt", "ph", "ec_ms_cm", "humidity", "air_temp", "soil_pct")
@@ -226,7 +227,22 @@ def api_mode():
         # vua chuyen sang REMOTE: giu nguyen trang thai relay hien tai
         relay_control["relay1"] = bool(latest_data.get("relay1", False))
         relay_control["relay2"] = bool(latest_data.get("relay2", False))
+        relay_control["fan"] = int(latest_data.get("fan_pct") or 0)
     relay_control["mode"] = mode
+    return jsonify(relay_control)
+
+@app.route("/api/fan", methods=["POST"])
+@login_required(api=True)
+def api_fan():
+    # Dat toc do quat 0..100 %; 1..19 % duoc nang len 20 % (quat 12V khong quay noi o muc thap hon)
+    try:
+        pct = int((request.get_json(silent=True) or {}).get("pct"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "pct phải là số 0..100"}), 400
+    pct = max(0, min(100, pct))
+    if 0 < pct < 20:
+        pct = 20
+    relay_control["fan"] = pct
     return jsonify(relay_control)
 
 @app.route("/api/soil_cal", methods=["POST"])
@@ -289,7 +305,8 @@ def telemetry():
         latest_data.pop("soil_pct", None)
 
     # Do am dat: tin hieu (mV) va 2 moc hieu chuan tram dang dung; chan doan: ly do khoi dong, thoi gian chay, song Wi-Fi
-    for k in ("soil_mv", "soil_dry", "soil_wet", "rst", "uptime_s", "rssi"):
+    for k in ("soil_mv", "soil_dry", "soil_wet", "rst", "uptime_s", "rssi", "air_sensor",
+              "fan_pct", "fan_t_on", "fan_t_full"):
         latest_data[k] = p.get(k)
     cal = relay_control.get("soil_cal")
     if cal and p.get("soil_cal_ack") == cal["id"]:
@@ -303,6 +320,7 @@ def telemetry():
             relay_control["mode"] = st_mode
             relay_control["relay1"] = bool(p.get("relay1", False))
             relay_control["relay2"] = bool(p.get("relay2", False))
+            relay_control["fan"] = int(p.get("fan_pct") or 0)
         latest_data.update({
             "auto_mode": st_mode == "local",
             "auto_src": p.get("auto_src", LOCAL_SRC),
@@ -321,9 +339,9 @@ def telemetry():
         w = csv.writer(f)
         if new_file:
             w.writerow(["timestamp", "temperature_c", "air_temp_c", "humidity_pct", "voltage_v", "current_ma",
-                        "power_mw", "soil_pct", "mode", "relay1", "relay2"])
+                        "power_mw", "soil_pct", "mode", "relay1", "relay2", "fan_pct"])
         w.writerow([now_str, temp, extra.get("air_temp"), extra.get("humidity"), volt, curr, powr,
-                    extra.get("soil_pct"), st_mode, latest_data["relay1"], latest_data["relay2"]])
+                    extra.get("soil_pct"), st_mode, latest_data["relay1"], latest_data["relay2"], p.get("fan_pct")])
     return jsonify(relay_control)
 
 if __name__ == "__main__":

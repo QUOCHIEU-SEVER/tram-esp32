@@ -49,7 +49,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
 
 /* ---------- cột trái: số đo ---------- */
 .tile{flex:1;display:flex;flex-direction:column;justify-content:space-between}
-.big{font-size:clamp(38px,4.6vw,60px);font-weight:700;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
+.big{font-size:clamp(34px,3.8vw,52px);font-weight:700;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
 .water .big{color:var(--water)}
 .sub{font-size:13px;color:var(--mute)}
 .trend{font-weight:600;font-size:13px}
@@ -115,9 +115,20 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
 .fanCtl input[type=range]{flex:1;min-width:0;accent-color:var(--ok);cursor:pointer}
 .fanBtns{display:flex;gap:4px}
 .fanBtns .btnSm{flex:none;padding:6px 8px}
-.relayP .relays{gap:8px}
-.relayP .relay{padding:9px 12px}
+.pumpIco{width:18px;height:18px;fill:#C7C7CC;transition:fill .3s}
+.pumpRow.on{background:#E3F0FC}
+.pumpRow.on .pumpIco{fill:var(--water);animation:drip 1.2s ease-in-out infinite}
+.pumpRow.on .state{color:var(--water)}
+.pumpRow .sw[aria-checked="true"]{background:var(--water)}
+@keyframes drip{50%{transform:translateY(2px)}}
+.relayP .relays{gap:7px}
+.relayP .relay{padding:8px 12px}
+.relayP h2 + .mode{margin-top:4px}
 .relayP{overflow:auto}
+.soilPanel{flex:none;padding:12px 16px}
+.soilPanel .wq > div{padding:6px 10px}
+.soilPanel .soilCal{margin-top:8px;gap:5px}
+.col .tile{min-height:0}
 .wq{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .wq > div{background:var(--bg);border-radius:12px;padding:8px 10px}
 .wq .v{font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}
@@ -138,7 +149,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
   .tile{min-height:130px}
 }
 @media (max-width:1000px){ .top{flex-wrap:wrap} .ago{display:none} }
-@media (prefers-reduced-motion:reduce){ *{transition:none!important} .fanRow.on .fanIco{animation:none} }
+@media (prefers-reduced-motion:reduce){ *{transition:none!important} .fanRow.on .fanIco,.pumpRow.on .pumpIco{animation:none} }
 </style>
 </head>
 <body>
@@ -176,6 +187,23 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
           <div><div class="mid" id="vP">--</div><div class="sub">mW</div></div>
         </div>
         <div class="sub" id="inaLine"> </div>
+      </div>
+      <div class="panel soilPanel">
+        <div class="k" style="margin-bottom:8px">Nước và đất</div>
+        <div class="wq">
+          <div><div class="sub">Độ mặn</div><div class="v" id="wSal"><span class="na">chưa lắp</span></div></div>
+          <div><div class="sub">pH</div><div class="v" id="wPh"><span class="na">chưa lắp</span></div></div>
+          <div><div class="sub">EC</div><div class="v" id="wEc"><span class="na">chưa lắp</span></div></div>
+          <div><div class="sub">Ẩm đất</div><div class="v" id="wSoil"><span class="na">chưa lắp</span></div></div>
+        </div>
+        <div class="soilCal" id="soilCal" hidden>
+          <div class="sub" id="soilInfo"> </div>
+          <div class="calBtns">
+            <button class="btnSm" data-p="dry" title="Lau khô đầu dò, để yên ngoài không khí hoặc cắm trong đất khô rồi bấm">Đặt mốc khô (0 %)</button>
+            <button class="btnSm" data-p="wet" title="Nhúng đầu dò vào nước tới vạch trắng rồi bấm">Đặt mốc ướt (100 %)</button>
+          </div>
+          <div class="sub" id="soilMsg">Đầu dò khô thì bấm mốc khô, nhúng nước tới vạch trắng thì bấm mốc ướt.</div>
+        </div>
       </div>
     </section>
 
@@ -241,25 +269,14 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
               <button class="btnSm" data-f="100">100 %</button>
             </div>
           </div>
+          <div class="relay pumpRow" id="rowPump">
+            <svg class="pumpIco" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5C9 7 6 10.2 6 14a6 6 0 0 0 12 0c0-3.8-3-7-6-11.5z"/></svg>
+            <div><b>Bơm 12V</b><span class="sub" id="pumpSub"> </span></div>
+            <span class="state" id="pumpState">--</span>
+            <button class="sw" id="pumpSw" role="switch" aria-checked="false" aria-label="Bật tắt bơm" hidden></button>
+          </div>
         </div>
         <div class="lastChange" id="lastChange"> </div>
-      </div>
-      <div class="panel">
-        <div class="k" style="margin-bottom:8px">Nước và đất</div>
-        <div class="wq">
-          <div><div class="sub">Độ mặn</div><div class="v" id="wSal"><span class="na">chưa lắp</span></div></div>
-          <div><div class="sub">pH</div><div class="v" id="wPh"><span class="na">chưa lắp</span></div></div>
-          <div><div class="sub">EC</div><div class="v" id="wEc"><span class="na">chưa lắp</span></div></div>
-          <div><div class="sub">Ẩm đất</div><div class="v" id="wSoil"><span class="na">chưa lắp</span></div></div>
-        </div>
-        <div class="soilCal" id="soilCal" hidden>
-          <div class="sub" id="soilInfo"> </div>
-          <div class="calBtns">
-            <button class="btnSm" data-p="dry" title="Lau khô đầu dò, để yên ngoài không khí hoặc cắm trong đất khô rồi bấm">Đặt mốc khô (0 %)</button>
-            <button class="btnSm" data-p="wet" title="Nhúng đầu dò vào nước tới vạch trắng rồi bấm">Đặt mốc ướt (100 %)</button>
-          </div>
-          <div class="sub" id="soilMsg">Đầu dò khô thì bấm mốc khô, nhúng nước tới vạch trắng thì bấm mốc ướt.</div>
-        </div>
       </div>
     </section>
   </main>
@@ -378,7 +395,7 @@ function renderRelays(d){
     $('r'+ch).hidden = auto;
     if (!busy[ch]) $('r'+ch).setAttribute('aria-checked', want);
     let sub;
-    if (auto) sub = `Bật khi ≥ ${fmt(ch === 1 ? s.nguong1 : s.nguong2, 0)} °C, tắt khi giảm 0,5 °C`;
+    if (auto) sub = `Tự bật từ ${fmt(ch === 1 ? s.nguong1 : s.nguong2, 0)} °C`;
     else if (!s.online) sub = 'Trạm mất tín hiệu';
     else if (d.relay_feedback && want !== got) sub = `Đang chờ trạm ${want ? 'bật' : 'tắt'}...`;
     else sub = 'Trạm đã xác nhận';
@@ -419,6 +436,44 @@ function renderFan(d){
   else if (want != null && want !== got) sub = `Đang chờ trạm chỉnh ${want ? want + ' %' : 'tắt'}...`;
   else sub = 'Kéo để chỉnh tốc độ';
   $('fanSub').textContent = sub;
+}
+
+/* ---------- bơm 12V ---------- */
+let pumpBusy = false;
+$('pumpSw').onclick = async () => {
+  if (pumpBusy || !last) return;
+  const on = !last.relay_control.pump;
+  pumpBusy = true; $('pumpSw').disabled = true; $('pumpSw').setAttribute('aria-checked', on);
+  try{
+    const r = await fetch('/api/pump', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({on})});
+    if (r.status === 401){ location.href = '/login'; return; }
+    if (!r.ok) throw 0;
+  }catch(e){ showAlert('Không gửi được lệnh bơm. Kiểm tra kết nối mạng rồi thử lại.'); }
+  finally{ pumpBusy = false; $('pumpSw').disabled = false; poll(); }
+};
+const mmss = s => { s = Math.max(0, Math.round(+s || 0)); return s >= 60 ? `${Math.floor(s/60)} phút ${s%60} giây` : `${s} giây`; };
+function renderPump(d){
+  const s = d.latest, auto = s.auto_mode === true, got = s.pump, want = !!d.relay_control.pump;
+  const on = got === true;
+  $('rowPump').classList.toggle('on', on);
+  $('pumpState').textContent = got == null ? '--' : on ? 'Đang bơm' : 'Đang tắt';
+  $('pumpState').hidden = !auto && got != null;
+  $('pumpSw').hidden = auto || got == null;
+  if (!pumpBusy) $('pumpSw').setAttribute('aria-checked', want);
+  let sub;
+  if (got == null) sub = 'Trạm chưa báo trạng thái bơm';
+  else if (auto){
+    if (on) sub = `Đang tưới ${mmss(s.pump_run_s)}, tối đa ${mmss(s.pump_max_s)} mỗi lần`;
+    else if (s.pump_rest_s > 0) sub = `Nghỉ cho nước ngấm, còn ${mmss(s.pump_rest_s)}`;
+    else if (s.soil_pct == null) sub = 'Chưa có độ ẩm đất đã hiệu chuẩn, chưa tự tưới';
+    else sub = `Tự tưới khi đất dưới ${fmt(s.pump_soil_on, 0)} %, dừng ở ${fmt(s.pump_soil_off, 0)} %`;
+  }
+  else if (!s.online) sub = 'Trạm mất tín hiệu';
+  else if (s.pump_msg && !want) sub = s.pump_msg;
+  else if (want !== on) sub = `Đang chờ trạm ${want ? 'bật' : 'tắt'} bơm...`;
+  else if (on) sub = `Đang bơm ${mmss(s.pump_run_s)}, tự tắt sau ${mmss(s.pump_max_s - s.pump_run_s)}`;
+  else sub = `Bật tay, tự tắt sau ${mmss(s.pump_max_s)}`;
+  $('pumpSub').textContent = sub;
 }
 
 /* ---------- hiệu chuẩn độ ẩm đất ---------- */
@@ -492,7 +547,7 @@ function render(d){
   $('fcHead').textContent = ai.temp_5m === null ? 'Dự báo nhiệt độ nước' : `Dự báo nhiệt độ nước: ${RISK[ai.risk_level] || ''}`;
   $('advice').textContent = ai.advice || '';
 
-  drawChart(d); drawGauge(s); renderRelays(d); renderFan(d);
+  drawChart(d); drawGauge(s); renderRelays(d); renderFan(d); renderPump(d);
 }
 
 async function poll(){

@@ -145,10 +145,19 @@ last_seen_dt = None
 relay_control = {"relay1": False, "relay2": False, "mode": None,
                  "fan": 0,           # toc do quat 0..100 % (che do REMOTE)
                  "pump": False,      # bom 12V bat/tat (che do REMOTE)
+                 "led_pct": 100, "pump_pct": 100,   # cuong do 10..100 %, buoc 10 (che do REMOTE)
                  "soil_cal": None}   # lenh dat moc do am dat dang cho tram lam: {"id": ..., "point": "dry"/"wet"}
 relay_feedback = False
 OPTIONAL_FIELDS = ("salinity_ppt", "ph", "ec_ms_cm", "humidity", "air_temp", "soil_pct")
 LOCAL_SRC, LOCAL_N1, LOCAL_N2 = "water", 30.0, 33.0
+
+def keep_led_level(pct):
+    """Giu do sang den dang co khi chuyen sang REMOTE, lam tron ve buoc 10."""
+    if pct:
+        relay_control["led_pct"] = to_level(pct)
+
+def to_level(pct):
+    return max(10, min(100, int(float(pct) + 5) // 10 * 10))
 
 def run_ai_forecast():
     """Du bao xu huong nhiet do khong khi (hoi quy tuyen tinh OLS) + phat hien xung dong bat thuong (Z-score)."""
@@ -231,6 +240,7 @@ def api_mode():
         relay_control["relay2"] = bool(latest_data.get("relay2", False))
         relay_control["fan"] = int(latest_data.get("fan_pct") or 0)
         relay_control["pump"] = bool(latest_data.get("pump", False))
+        keep_led_level(latest_data.get("led_pct"))
     relay_control["mode"] = mode
     return jsonify(relay_control)
 
@@ -239,6 +249,19 @@ def api_mode():
 def api_pump():
     relay_control["pump"] = bool((request.get_json(silent=True) or {}).get("on"))
     latest_data["pump_msg"] = None
+    return jsonify(relay_control)
+
+@app.route("/api/level/<name>", methods=["POST"])
+@login_required(api=True)
+def api_level(name):
+    # Cuong do den / bom 10..100 %, buoc 10. Chi doi cuong do, khong tu bat.
+    if name not in ("led", "pump"):
+        return jsonify({"error": "chỉ có led hoặc pump"}), 400
+    try:
+        pct = to_level((request.get_json(silent=True) or {}).get("pct"))
+    except (TypeError, ValueError, OverflowError):
+        return jsonify({"error": "pct phải là số 10..100"}), 400
+    relay_control[f"{name}_pct"] = pct
     return jsonify(relay_control)
 
 @app.route("/api/fan", methods=["POST"])
@@ -317,7 +340,7 @@ def telemetry():
     # Do am dat: tin hieu (mV) va 2 moc hieu chuan tram dang dung; chan doan: ly do khoi dong, thoi gian chay, song Wi-Fi
     for k in ("soil_mv", "soil_dry", "soil_wet", "rst", "uptime_s", "rssi", "air_sensor",
               "fan_pct", "fan_t_on", "fan_t_full", "pump", "pump_run_s", "pump_rest_s", "pump_timeout",
-              "pump_soil_on", "pump_soil_off", "pump_max_s", "water_ok"):
+              "pump_soil_on", "pump_soil_off", "pump_max_s", "water_ok", "led_pct", "pump_pct"):
         latest_data[k] = p.get(k)
     # Bom REMOTE tu tat vi chay qua lau -> dua lenh tren web ve "tat" (tram doi lenh tat moi cho bat lai)
     if p.get("pump_timeout") and relay_control.get("pump"):
@@ -340,6 +363,9 @@ def telemetry():
             relay_control["relay2"] = bool(p.get("relay2", False))
             relay_control["fan"] = int(p.get("fan_pct") or 0)
             relay_control["pump"] = bool(p.get("pump", False))
+            keep_led_level(p.get("led_pct"))
+            if p.get("pump_pct"):
+                relay_control["pump_pct"] = to_level(p["pump_pct"])
         latest_data.update({
             "auto_mode": st_mode == "local",
             "auto_src": p.get("auto_src", LOCAL_SRC),

@@ -115,6 +115,8 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
 .fanCtl input[type=range]{flex:1;min-width:0;accent-color:var(--ok);cursor:pointer}
 .fanBtns{display:flex;gap:4px}
 .fanBtns .btnSm{flex:none;padding:6px 8px}
+.lvl .btnSm{flex:none;width:38px;font-size:16px;line-height:1}
+.lvlVal{min-width:46px;text-align:right;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
 .pumpIco{width:18px;height:18px;fill:#C7C7CC;transition:fill .3s}
 .pumpRow.on{background:#E3F0FC}
 .pumpRow.on .pumpIco{fill:var(--water);animation:drip 1.2s ease-in-out infinite}
@@ -240,6 +242,12 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
             <span class="state" id="r1State">--</span>
             <button class="sw" id="r1" role="switch" aria-checked="false" aria-label="Bật tắt đèn" hidden></button>
           </div>
+          <div class="fanCtl lvl" id="ledCtl" hidden>
+            <button class="btnSm" data-lvl="led" data-step="-10" aria-label="Giảm độ sáng đèn 10 %">−</button>
+            <input type="range" id="ledRange" min="10" max="100" step="10" value="100" aria-label="Độ sáng đèn (%)">
+            <button class="btnSm" data-lvl="led" data-step="10" aria-label="Tăng độ sáng đèn 10 %">+</button>
+            <span class="lvlVal" id="ledVal">100 %</span>
+          </div>
           <div class="relay fanRow" id="rowFan">
             <svg class="fanIco" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7 2 0 2.5 2 1.5 3.5L14 10zM14 12c4 0 7 1 7 4 0 2-2 2.5-3.5 1.5L14 14zM12 14c0 4-1 7-4 7-2 0-2.5-2-1.5-3.5L10 14zM10 12c-4 0-7-1-7-4 0-2 2-2.5 3.5-1.5L10 10z"/></svg>
             <div><b>Quạt 12V</b><span class="sub" id="fanSub"> </span></div>
@@ -258,6 +266,12 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
             <div><b>Bơm 12V</b><span class="sub" id="pumpSub"> </span></div>
             <span class="state" id="pumpState">--</span>
             <button class="sw" id="pumpSw" role="switch" aria-checked="false" aria-label="Bật tắt bơm" hidden></button>
+          </div>
+          <div class="fanCtl lvl" id="pumpCtl" hidden>
+            <button class="btnSm" data-lvl="pump" data-step="-10" aria-label="Giảm công suất bơm 10 %">−</button>
+            <input type="range" id="pumpRange" min="10" max="100" step="10" value="100" aria-label="Công suất bơm (%)">
+            <button class="btnSm" data-lvl="pump" data-step="10" aria-label="Tăng công suất bơm 10 %">+</button>
+            <span class="lvlVal" id="pumpVal">100 %</span>
           </div>
         </div>
         <div class="lastChange" id="lastChange"> </div>
@@ -317,6 +331,31 @@ function drawChart(d){
   chart.update();
 }
 
+/* ---------- cường độ đèn, bơm: bước 10 % ---------- */
+const lvl = {led:{drag:false, busy:0}, pump:{drag:false, busy:0}};
+const showLvl = n => { $(n + 'Val').textContent = $(n + 'Range').value + ' %'; };
+async function sendLvl(n){
+  lvl[n].busy++;
+  try{
+    const r = await fetch('/api/level/' + n, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({pct:+$(n + 'Range').value})});
+    if (r.status === 401){ location.href = '/login'; return; }
+    if (!r.ok) throw 0;
+  }catch(e){ showAlert('Không gửi được lệnh chỉnh cường độ. Kiểm tra kết nối mạng rồi thử lại.'); }
+  finally{ lvl[n].busy--; poll(); }
+}
+for (const n in lvl){
+  $(n + 'Range').addEventListener('input', () => { lvl[n].drag = true; showLvl(n); });
+  $(n + 'Range').addEventListener('change', () => { lvl[n].drag = false; showLvl(n); sendLvl(n); });
+}
+document.querySelectorAll('[data-lvl]').forEach(b => b.onclick = () => {
+  const n = b.dataset.lvl; $(n + 'Range').value = +$(n + 'Range').value + +b.dataset.step; showLvl(n); sendLvl(n);
+});
+function renderLvl(n, d){
+  const want = d.relay_control[n + '_pct'];
+  $(n + 'Ctl').hidden = d.latest.auto_mode === true || d.latest[n + '_pct'] == null || want == null;
+  if (!lvl[n].drag && !lvl[n].busy && want != null){ $(n + 'Range').value = want; showLvl(n); }
+}
+
 /* ---------- đèn ---------- */
 $('r1').onclick = async () => {
   if (busy || !last) return;
@@ -351,16 +390,20 @@ function renderLight(d){
   $('mode').classList.toggle('wait', pending);
   $('mode').textContent = pending ? `Đang chờ trạm chuyển sang ${want === 'local' ? 'Local' : 'Remote'}...`
     : auto ? 'Local: tự động theo cảm biến và giờ, chạy cả khi mất mạng.'
-    : 'Remote: bật, tắt bằng công tắc bên dưới.';
+    : 'Remote: bật, tắt và chỉnh cường độ bên dưới.';
   const got = !!s.relay1, wantOn = !!d.relay_control.relay1, on = auto ? got : wantOn;
   $('row1').classList.toggle('on', on);
-  $('r1State').textContent = on ? 'Đang bật' : 'Đang tắt';
+  renderLvl('led', d);
+  const lp = s.led_pct, lw = d.relay_control.led_pct;
+  $('r1State').textContent = on ? (lp ? `Đang bật ${lp} %` : 'Đang bật') : 'Đang tắt';
   $('r1State').hidden = !auto;
   $('r1').hidden = auto;
   if (!busy) $('r1').setAttribute('aria-checked', wantOn);
   $('r1Sub').textContent = auto ? 'Tự động theo giờ đã cài'
     : !s.online ? 'Trạm mất tín hiệu'
-    : wantOn !== got ? `Đang chờ trạm ${wantOn ? 'bật' : 'tắt'}...` : 'Trạm đã xác nhận';
+    : wantOn !== got ? `Đang chờ trạm ${wantOn ? 'bật' : 'tắt'}...`
+    : got && lp != null && lp !== lw ? `Đang chờ trạm chỉnh ${lw} %...`
+    : got && lp != null ? `Đang sáng ${lp} %` : 'Trạm đã xác nhận';
   if (prevLed !== undefined && prevLed !== got)
     $('lastChange').textContent = `Đèn ${got ? 'bật' : 'tắt'} lúc ${new Date().toTimeString().slice(0,8)}`;
   prevLed = got;
@@ -419,6 +462,8 @@ function renderPump(d){
   $('pumpState').textContent = got == null ? '--' : on ? 'Đang bơm' : 'Đang tắt';
   $('pumpState').hidden = !auto && got != null;
   $('pumpSw').hidden = auto || got == null;
+  renderLvl('pump', d);
+  const pp = s.pump_pct == null ? '' : ` ở ${s.pump_pct} %`;
   if (!pumpBusy) $('pumpSw').setAttribute('aria-checked', want);
   let sub;
   if (got == null) sub = 'Trạm chưa báo trạng thái bơm';
@@ -432,7 +477,7 @@ function renderPump(d){
   else if (!s.online) sub = 'Trạm mất tín hiệu';
   else if (s.pump_msg && !want) sub = s.pump_msg;
   else if (want !== on) sub = `Đang chờ trạm ${want ? 'bật' : 'tắt'} bơm...`;
-  else if (on) sub = `Đang bơm ${mmss(s.pump_run_s)}, tự tắt sau ${mmss(s.pump_max_s - s.pump_run_s)}`;
+  else if (on) sub = `Đang bơm${pp}, tự tắt sau ${mmss(s.pump_max_s - s.pump_run_s)}`;
   else sub = `Bật tay, tự tắt sau ${mmss(s.pump_max_s)}`;
   $('pumpSub').textContent = sub;
 }

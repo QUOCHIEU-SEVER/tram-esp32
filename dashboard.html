@@ -294,7 +294,7 @@ const chart = new Chart($('chart'), {
         callbacks:{label:i => ['Ẩm đất ','Nhiệt độ ','Ẩm không khí '][i.datasetIndex] + fmt(i.parsed.y, 1) + (i.datasetIndex===1?' °C':' %')}}},
     scales:{
       x:{grid:{display:false}, border:{display:false}, ticks:{color:'#86868B', maxTicksLimit:6, maxRotation:0}},
-      y:{grid:{color:'rgba(0,0,0,.06)'}, border:{display:false}, grace:'5%', title:{display:true, text:'°C', color:'#86868B'},
+      y:{grid:{color:'rgba(0,0,0,.06)'}, border:{display:false}, afterDataLimits(s){ if (s.max - s.min < 10) { const m = Math.round((s.max + s.min) / 2); s.min = m - 5; s.max = m + 5; } }, title:{display:true, text:'°C', color:'#86868B'},
          ticks:{color:'#86868B', maxTicksLimit:6, callback:v => fmt(v,1)}},
       y1:{position:'right', min:0, max:100, grid:{display:false}, border:{display:false}, title:{display:true, text:'%', color:'#86868B'},
           ticks:{color:'#86868B', maxTicksLimit:6}}}}

@@ -70,7 +70,7 @@ def device_only(fn):
 LOGIN_HTML = """
 <!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Đăng nhập - Trạm quan trắc</title>
+<title>Đăng nhập - Trồng hành</title>
 <meta name="theme-color" content="#F2F2F4">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -87,8 +87,8 @@ LOGIN_HTML = """
  .err{color:#fff;background:#E5484D;border-radius:10px;padding:9px 12px;font-size:14px;margin-bottom:12px}
 </style></head><body>
 <form method="post" action="/login">
-  <h1>Trạm quan trắc</h1>
-  <p>Nhập mật khẩu để xem số liệu và điều khiển relay.</p>
+  <h1>Trồng hành</h1>
+  <p>Nhập mật khẩu để xem số liệu và điều khiển đèn, quạt, bơm.</p>
   {% if err %}<div class="err">{{ err }}</div>{% endif %}
   <input type="password" name="password" placeholder="Mật khẩu" autofocus autocomplete="current-password">
   <button type="submit">Đăng nhập</button>
@@ -128,6 +128,7 @@ def healthz():
     return "ok"
 
 # ===================== DU LIEU =====================
+# "relay1" la ten truong trong giao thuc voi ESP32, tuc la DEN (MOSFET 1).
 HISTORY_MAX = 120            # ~6 phut o chu ky 3 s
 history = deque(maxlen=HISTORY_MAX)
 ONLINE_TIMEOUT_S = 15
@@ -150,8 +151,8 @@ OPTIONAL_FIELDS = ("salinity_ppt", "ph", "ec_ms_cm", "humidity", "air_temp", "so
 LOCAL_SRC, LOCAL_N1, LOCAL_N2 = "water", 30.0, 33.0
 
 def run_ai_forecast():
-    """Du bao xu huong nhiet do nuoc (hoi quy tuyen tinh OLS) + phat hien xung dong bat thuong (Z-score)."""
-    pts = [(i, it["temperature"], it["current_ma"]) for i, it in enumerate(history) if it["temperature"] is not None]
+    """Du bao xu huong nhiet do khong khi (hoi quy tuyen tinh OLS) + phat hien xung dong bat thuong (Z-score)."""
+    pts = [(i, it["air_temp"], it["current_ma"]) for i, it in enumerate(history) if it.get("air_temp") is not None]
     n = len(pts)
     if n < 5:
         return {"status": "ĐANG THU THẬP DỮ LIỆU", "temp_5m": None, "temp_15m": None, "slope_per_min": 0.0,
@@ -171,7 +172,7 @@ def run_ai_forecast():
 
     risk, advice = "NORMAL", "Hệ thống vận hành ổn định. Nhiệt độ và dòng tải nằm trong vùng an toàn."
     if p5 >= 35.0 or cur >= 35.0:
-        risk, advice = "CRITICAL", f"CẢNH BÁO NHIỆT CAO: Dự báo đạt {p5}°C sau 5 phút. Khuyến nghị bật Relay làm mát!"
+        risk, advice = "CRITICAL", f"CẢNH BÁO NHIỆT CAO: Dự báo đạt {p5}°C sau 5 phút. Nên bật quạt làm mát!"
     elif abs(slope_min) >= 0.4:
         risk = "WARNING"
         advice = f"Biến thiên nhiệt {'tăng nhanh' if slope_min > 0 else 'giảm nhanh'} ({slope_min:+.2f} °C/phút). Theo dõi sát tải."
@@ -316,12 +317,15 @@ def telemetry():
     # Do am dat: tin hieu (mV) va 2 moc hieu chuan tram dang dung; chan doan: ly do khoi dong, thoi gian chay, song Wi-Fi
     for k in ("soil_mv", "soil_dry", "soil_wet", "rst", "uptime_s", "rssi", "air_sensor",
               "fan_pct", "fan_t_on", "fan_t_full", "pump", "pump_run_s", "pump_rest_s", "pump_timeout",
-              "pump_soil_on", "pump_soil_off", "pump_max_s"):
+              "pump_soil_on", "pump_soil_off", "pump_max_s", "water_ok"):
         latest_data[k] = p.get(k)
     # Bom REMOTE tu tat vi chay qua lau -> dua lenh tren web ve "tat" (tram doi lenh tat moi cho bat lai)
     if p.get("pump_timeout") and relay_control.get("pump"):
         relay_control["pump"] = False
-        latest_data["pump_msg"] = f"Bơm đã tự tắt lúc {t_short} vì chạy quá {int(p.get('pump_max_s') or 600) // 60} phút"
+        if p.get("water_ok") is False:
+            latest_data["pump_msg"] = f"Hết nước lúc {t_short}, bơm không chạy"
+        else:
+            latest_data["pump_msg"] = f"Bơm đã tự tắt lúc {t_short} vì đã chạy đủ {int(p.get('pump_max_s') or 60)} giây"
     cal = relay_control.get("soil_cal")
     if cal and p.get("soil_cal_ack") == cal["id"]:
         relay_control["soil_cal"] = None
@@ -353,10 +357,10 @@ def telemetry():
     with open(path, "a", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         if new_file:
-            w.writerow(["timestamp", "temperature_c", "air_temp_c", "humidity_pct", "voltage_v", "current_ma",
-                        "power_mw", "soil_pct", "mode", "relay1", "relay2", "fan_pct", "pump"])
-        w.writerow([now_str, temp, extra.get("air_temp"), extra.get("humidity"), volt, curr, powr,
-                    extra.get("soil_pct"), st_mode, latest_data["relay1"], latest_data["relay2"], p.get("fan_pct"), p.get("pump")])
+            w.writerow(["timestamp", "air_temp_c", "humidity_pct", "voltage_v", "current_ma", "power_mw",
+                        "soil_pct", "water_ok", "mode", "led", "fan_pct", "pump"])
+        w.writerow([now_str, extra.get("air_temp"), extra.get("humidity"), volt, curr, powr,
+                    extra.get("soil_pct"), p.get("water_ok"), st_mode, latest_data["relay1"], p.get("fan_pct"), p.get("pump")])
     return jsonify(relay_control)
 
 if __name__ == "__main__":

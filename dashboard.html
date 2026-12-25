@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#F2F2F4">
-<title>Trạm quan trắc ESP32-S3</title>
+<title>Trồng hành</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -144,7 +144,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
 /* ---------- màn nhỏ: cho phép cuộn ---------- */
 @media (max-width:1000px),(max-height:600px){
   .app{height:auto;min-height:100dvh}
-  .grid{grid-template-columns:1fr}
+  .app,.grid{grid-template-columns:minmax(0,1fr)}
   .chartBox{height:260px;flex:none}
   .tile{min-height:130px}
 }
@@ -155,7 +155,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
 <body>
 <div class="app">
   <header class="top">
-    <div class="brand">Trạm quan trắc<small id="dev">esp32s3_water_01</small></div>
+    <div class="brand">Trồng hành<small id="dev"></small></div>
     <span class="pill" id="pill"><i></i><span id="pillText">Đang kết nối</span></span>
     <span class="ago" id="ago"></span>
     <span class="ago" id="diag"></span>
@@ -166,10 +166,22 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
   <main class="grid">
     <!-- trái: số đo -->
     <section class="col">
-      <div class="panel tile water">
-        <div class="k">Nhiệt độ nước</div>
-        <div class="big"><span id="tw">--</span><span class="unit">°C</span></div>
-        <div class="sub"><span class="trend" id="twTrend"></span> <span id="twSub">DS18B20, đầu dò nhúng nước</span></div>
+      <div class="panel tile water" style="flex:none;min-height:0;gap:4px">
+        <div class="k">Độ ẩm đất</div>
+        <div class="big"><span id="soil">--</span><span class="unit">%</span></div>
+        <div class="sub" id="soilSub"> </div>
+        <div class="soilCal" id="soilCal" hidden>
+          <div class="sub" id="soilInfo"> </div>
+          <div class="calBtns">
+            <button class="btnSm" data-p="dry" title="Lau khô đầu dò, để ngoài không khí rồi bấm">Đặt mốc khô</button>
+            <button class="btnSm" data-p="wet" title="Cắm đầu dò vào đất vừa tưới đẫm rồi bấm">Đặt mốc ướt</button>
+          </div>
+          <div class="sub" id="soilMsg"> </div>
+        </div>
+      </div>
+      <div class="panel" id="waterP">
+        <div class="k">Bình nước</div>
+        <div class="mid" id="water">--</div>
       </div>
       <div class="panel tile air">
         <div class="k">Không khí (<span id="airName">AHT20</span>)</div>
@@ -188,23 +200,6 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
         </div>
         <div class="sub" id="inaLine"> </div>
       </div>
-      <div class="panel soilPanel">
-        <div class="k" style="margin-bottom:8px">Nước và đất</div>
-        <div class="wq">
-          <div><div class="sub">Độ mặn</div><div class="v" id="wSal"><span class="na">chưa lắp</span></div></div>
-          <div><div class="sub">pH</div><div class="v" id="wPh"><span class="na">chưa lắp</span></div></div>
-          <div><div class="sub">EC</div><div class="v" id="wEc"><span class="na">chưa lắp</span></div></div>
-          <div><div class="sub">Ẩm đất</div><div class="v" id="wSoil"><span class="na">chưa lắp</span></div></div>
-        </div>
-        <div class="soilCal" id="soilCal" hidden>
-          <div class="sub" id="soilInfo"> </div>
-          <div class="calBtns">
-            <button class="btnSm" data-p="dry" title="Lau khô đầu dò, để yên ngoài không khí hoặc cắm trong đất khô rồi bấm">Đặt mốc khô (0 %)</button>
-            <button class="btnSm" data-p="wet" title="Nhúng đầu dò vào nước tới vạch trắng rồi bấm">Đặt mốc ướt (100 %)</button>
-          </div>
-          <div class="sub" id="soilMsg">Đầu dò khô thì bấm mốc khô, nhúng nước tới vạch trắng thì bấm mốc ướt.</div>
-        </div>
-      </div>
     </section>
 
     <!-- giữa: biểu đồ + dự báo -->
@@ -212,25 +207,25 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
       <div class="panel chartP">
         <div class="chartHead">
           <h2>Diễn biến gần đây</h2>
-          <button class="chip" data-ds="0" aria-pressed="true"><i style="background:var(--water)"></i>Nước</button>
-          <button class="chip" data-ds="1" aria-pressed="true"><i style="background:var(--air)"></i>Không khí</button>
-          <button class="chip" data-ds="2" aria-pressed="true"><i style="background:var(--hum)"></i>Độ ẩm</button>
+          <button class="chip" data-ds="0" aria-pressed="true"><i style="background:var(--water)"></i>Ẩm đất</button>
+          <button class="chip" data-ds="1" aria-pressed="true"><i style="background:var(--air)"></i>Nhiệt độ</button>
+          <button class="chip" data-ds="2" aria-pressed="true"><i style="background:var(--hum)"></i>Ẩm không khí</button>
         </div>
         <div class="chartBox"><canvas id="chart" aria-label="Biểu đồ nhiệt độ và độ ẩm"></canvas></div>
       </div>
       <div class="panel fc" id="fc">
         <div><div class="k">Sau 5 phút</div><div class="mid" id="p5">--</div></div>
         <div><div class="k">Sau 15 phút</div><div class="mid" id="p15">--</div></div>
-        <div class="advice"><b id="fcHead">Dự báo nhiệt độ nước</b><span id="advice">Đang thu thập dữ liệu.</span></div>
+        <div class="advice"><b id="fcHead">Dự báo nhiệt độ không khí</b><span id="advice">Đang thu thập dữ liệu.</span></div>
       </div>
     </section>
 
-    <!-- phải: relay -->
+    <!-- phải: đèn, quạt, bơm -->
     <section class="col">
       <div class="panel relayP">
         <div>
           <div class="relayHead">
-            <h2>Điều khiển relay</h2>
+            <h2>Điều khiển</h2>
             <div class="seg" role="radiogroup" aria-label="Chế độ điều khiển">
               <button role="radio" data-mode="local" aria-checked="false">Local</button>
               <button role="radio" data-mode="remote" aria-checked="false">Remote</button>
@@ -238,23 +233,12 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
           </div>
           <div class="mode" id="mode">Đang chờ dữ liệu từ trạm</div>
         </div>
-        <div class="gauge" id="gauge" hidden>
-          <div class="gNow"><span class="k" id="gSrc">Nhiệt độ không khí</span><b id="gVal">--</b></div>
-          <div class="track" id="track"><div class="mark"></div></div>
-          <div class="ticks" id="ticks"></div>
-        </div>
         <div class="relays">
           <div class="relay" id="row1">
             <span class="lamp"></span>
-            <div><b>Relay 1</b><span class="sub" id="r1Sub"> </span></div>
+            <div><b>Đèn</b><span class="sub" id="r1Sub"> </span></div>
             <span class="state" id="r1State">--</span>
-            <button class="sw" id="r1" role="switch" aria-checked="false" aria-label="Bật tắt Relay 1" hidden></button>
-          </div>
-          <div class="relay" id="row2">
-            <span class="lamp"></span>
-            <div><b>Relay 2</b><span class="sub" id="r2Sub"> </span></div>
-            <span class="state" id="r2State">--</span>
-            <button class="sw" id="r2" role="switch" aria-checked="false" aria-label="Bật tắt Relay 2" hidden></button>
+            <button class="sw" id="r1" role="switch" aria-checked="false" aria-label="Bật tắt đèn" hidden></button>
           </div>
           <div class="relay fanRow" id="rowFan">
             <svg class="fanIco" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7 2 0 2.5 2 1.5 3.5L14 10zM14 12c4 0 7 1 7 4 0 2-2 2.5-3.5 1.5L14 14zM12 14c0 4-1 7-4 7-2 0-2.5-2-1.5-3.5L10 14zM10 12c-4 0-7-1-7-4 0-2 2-2.5 3.5-1.5L10 10z"/></svg>
@@ -286,7 +270,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--water);outline-offs
 const $ = id => document.getElementById(id);
 const fmt = (v,d) => (v===null||v===undefined||isNaN(v)) ? '--' : Number(v).toFixed(d).replace('.', ',');
 const RISK = {NORMAL:'Bình thường', WARNING:'Cần theo dõi', CRITICAL:'Nguy hiểm'};
-let last = null, busy = {1:false,2:false}, down = 0, prevR = {};
+let last = null, busy = false, down = 0, prevLed;
 
 /* ---------- biểu đồ: nước, không khí (trục trái) + độ ẩm (trục phải) + vạch ngưỡng ---------- */
 const thr = {id:'thr', afterDatasetsDraw(c){
@@ -303,11 +287,11 @@ Chart.defaults.font.family = "'Be Vietnam Pro', system-ui, sans-serif";
 const line = (color, axis, w) => ({data:[], borderColor:color, backgroundColor:color, borderWidth:w, pointRadius:0, tension:.3, yAxisID:axis, spanGaps:true});
 const chart = new Chart($('chart'), {
   type:'line', plugins:[thr],
-  data:{labels:[], datasets:[line('#0A66D8','y',2.5), line('#E8790A','y',2.5), line('#0F9D8A','y1',1.5)]},
+  data:{labels:[], datasets:[line('#0A66D8','y1',2.5), line('#E8790A','y',2.5), line('#0F9D8A','y1',1.5)]},
   options:{animation:false, maintainAspectRatio:false, interaction:{mode:'index', intersect:false},
     plugins:{legend:{display:false}, thr:{lines:[]},
       tooltip:{backgroundColor:'rgba(29,29,31,.92)', padding:10, cornerRadius:10,
-        callbacks:{label:i => ['Nước ','Không khí ','Độ ẩm '][i.datasetIndex] + fmt(i.parsed.y, i.datasetIndex===2?1:2) + (i.datasetIndex===2?' %':' °C')}}},
+        callbacks:{label:i => ['Ẩm đất ','Nhiệt độ ','Ẩm không khí '][i.datasetIndex] + fmt(i.parsed.y, 1) + (i.datasetIndex===1?' °C':' %')}}},
     scales:{
       x:{grid:{display:false}, border:{display:false}, ticks:{color:'#86868B', maxTicksLimit:6, maxRotation:0}},
       y:{grid:{color:'rgba(0,0,0,.06)'}, border:{display:false}, grace:'5%', title:{display:true, text:'°C', color:'#86868B'},
@@ -323,47 +307,28 @@ document.querySelectorAll('.chip').forEach(b => b.onclick = () => {
 function drawChart(d){
   const h = d.history, s = d.latest;
   chart.data.labels = h.map(p => p.time);
-  chart.data.datasets[0].data = h.map(p => p.temperature);
+  chart.data.datasets[0].data = h.map(p => p.soil_pct ?? null);
   chart.data.datasets[1].data = h.map(p => p.air_temp ?? null);
   chart.data.datasets[2].data = h.map(p => p.humidity ?? null);
   const L = [];
-  if (s.auto_mode === true){
-    L.push({v:+s.nguong1, c:'#C98500', label:`Relay 1 bật ≥ ${fmt(s.nguong1,0)} °C`});
-    L.push({v:+s.nguong2, c:'#E5484D', label:`Relay 2 bật ≥ ${fmt(s.nguong2,0)} °C`});
-    chart.options.scales.y.suggestedMax = +s.nguong2 + 1;
-  } else chart.options.scales.y.suggestedMax = undefined;
+  if (s.auto_mode === true && s.fan_t_on != null)
+    L.push({v:+s.fan_t_on, c:'#C98500', label:`Quạt bật ≥ ${fmt(s.fan_t_on,0)} °C`});
   chart.options.plugins.thr.lines = L;
   chart.update();
 }
 
-/* ---------- thước nhiệt độ so với 2 ngưỡng ---------- */
-function drawGauge(s){
-  const auto = s.auto_mode === true; $('gauge').hidden = !auto; if (!auto) return;
-  const water = s.auto_src === 'water', t = water ? s.temperature : s.air_temp;
-  const n1 = +s.nguong1, n2 = +s.nguong2, tv = (t == null) ? null : +t;
-  const lo = Math.min(20, Math.floor((tv ?? n1) - 2)), hi = Math.max(n2 + 4, Math.ceil((tv ?? n1) + 2));
-  const pos = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
-  const tr = $('track');
-  tr.style.setProperty('--a', pos(n1) + '%'); tr.style.setProperty('--b', pos(n2) + '%');
-  tr.style.setProperty('--t', (tv == null ? 0 : pos(tv)) + '%');
-  tr.querySelector('.mark').hidden = tv == null;
-  $('gSrc').textContent = water ? 'Nhiệt độ nước' : 'Nhiệt độ không khí';
-  $('gVal').textContent = fmt(tv, 1) + ' °C';
-  $('ticks').innerHTML = [[lo, lo + '°'], [n1, fmt(n1,0) + '°'], [n2, fmt(n2,0) + '°'], [hi, hi + '°']]
-    .map(([v,txt]) => `<span style="left:${pos(v)}%">${txt}</span>`).join('');
-}
-
-/* ---------- relay ---------- */
-async function setRelay(ch, on){
-  busy[ch] = true; $('r'+ch).disabled = true; $('r'+ch).setAttribute('aria-checked', on);
+/* ---------- đèn ---------- */
+$('r1').onclick = async () => {
+  if (busy || !last) return;
+  const on = !last.relay_control.relay1;
+  busy = true; $('r1').disabled = true; $('r1').setAttribute('aria-checked', on);
   try{
-    const r = await fetch('/api/relay/'+ch, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({on})});
+    const r = await fetch('/api/relay/1', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({on})});
     if (r.status === 401){ location.href = '/login'; return; }
     if (!r.ok) throw 0;
-  }catch(e){ showAlert('Không gửi được lệnh tới máy chủ. Kiểm tra kết nối mạng rồi thử lại.'); }
-  finally{ busy[ch] = false; $('r'+ch).disabled = false; poll(); }
-}
-[1,2].forEach(ch => $('r'+ch).onclick = () => { if (!busy[ch] && last) setRelay(ch, !last.relay_control['relay'+ch]); });
+  }catch(e){ showAlert('Không gửi được lệnh đèn. Kiểm tra kết nối mạng rồi thử lại.'); }
+  finally{ busy = false; $('r1').disabled = false; poll(); }
+};
 
 /* ---------- chế độ Local / Remote ---------- */
 let modeBusy = false;
@@ -378,32 +343,27 @@ document.querySelectorAll('.seg button').forEach(b => b.onclick = async () => {
   finally{ modeBusy = false; document.querySelectorAll('.seg button').forEach(x => x.disabled = false); poll(); }
 });
 
-function renderRelays(d){
+function renderLight(d){
   const s = d.latest, auto = s.auto_mode === true;
   const want = d.relay_control.mode || (auto ? 'local' : 'remote');
   if (!modeBusy) document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-checked', x.dataset.mode === want));
   const pending = s.online && s.auto_mode !== undefined && (want === 'local') !== auto;
   $('mode').classList.toggle('wait', pending);
   $('mode').textContent = pending ? `Đang chờ trạm chuyển sang ${want === 'local' ? 'Local' : 'Remote'}...`
-    : auto ? `Local: trạm tự bật relay theo nhiệt độ ${s.auto_src === 'water' ? 'nước' : 'không khí'}, chạy cả khi mất mạng.`
-    : 'Remote: bật, tắt relay bằng công tắc bên dưới.';
-  [1,2].forEach(ch => {
-    const got = !!s['relay'+ch], want = !!d.relay_control['relay'+ch], on = auto ? got : want;
-    $('row'+ch).classList.toggle('on', on);
-    $('r'+ch+'State').textContent = on ? 'Đang bật' : 'Đang tắt';
-    $('r'+ch+'State').hidden = !auto;
-    $('r'+ch).hidden = auto;
-    if (!busy[ch]) $('r'+ch).setAttribute('aria-checked', want);
-    let sub;
-    if (auto) sub = `Tự bật từ ${fmt(ch === 1 ? s.nguong1 : s.nguong2, 0)} °C`;
-    else if (!s.online) sub = 'Trạm mất tín hiệu';
-    else if (d.relay_feedback && want !== got) sub = `Đang chờ trạm ${want ? 'bật' : 'tắt'}...`;
-    else sub = 'Trạm đã xác nhận';
-    $('r'+ch+'Sub').textContent = sub;
-    if (prevR[ch] !== undefined && prevR[ch] !== got)
-      $('lastChange').textContent = `Relay ${ch} ${got ? 'bật' : 'tắt'} lúc ${new Date().toTimeString().slice(0,8)}`;
-    prevR[ch] = got;
-  });
+    : auto ? 'Local: tự động theo cảm biến và giờ, chạy cả khi mất mạng.'
+    : 'Remote: bật, tắt bằng công tắc bên dưới.';
+  const got = !!s.relay1, wantOn = !!d.relay_control.relay1, on = auto ? got : wantOn;
+  $('row1').classList.toggle('on', on);
+  $('r1State').textContent = on ? 'Đang bật' : 'Đang tắt';
+  $('r1State').hidden = !auto;
+  $('r1').hidden = auto;
+  if (!busy) $('r1').setAttribute('aria-checked', wantOn);
+  $('r1Sub').textContent = auto ? 'Tự động theo giờ đã cài'
+    : !s.online ? 'Trạm mất tín hiệu'
+    : wantOn !== got ? `Đang chờ trạm ${wantOn ? 'bật' : 'tắt'}...` : 'Trạm đã xác nhận';
+  if (prevLed !== undefined && prevLed !== got)
+    $('lastChange').textContent = `Đèn ${got ? 'bật' : 'tắt'} lúc ${new Date().toTimeString().slice(0,8)}`;
+  prevLed = got;
 }
 
 /* ---------- quạt 12V ---------- */
@@ -431,7 +391,7 @@ function renderFan(d){
   if (!fanDrag && !fanBusy && want != null) $('fanRange').value = want;
   let sub;
   if (got == null) sub = 'Trạm chưa báo trạng thái quạt';
-  else if (auto) sub = `Tự động: chạy từ ${fmt(s.fan_t_on, 0)} °C, tối đa ở ${fmt(s.fan_t_full, 0)} °C`;
+  else if (auto) sub = `Tự động: chạy từ ${fmt(s.fan_t_on, 0)} °C hoặc khi không khí quá ẩm`;
   else if (!s.online) sub = 'Trạm mất tín hiệu';
   else if (want != null && want !== got) sub = `Đang chờ trạm chỉnh ${want ? want + ' %' : 'tắt'}...`;
   else sub = 'Kéo để chỉnh tốc độ';
@@ -451,7 +411,7 @@ $('pumpSw').onclick = async () => {
   }catch(e){ showAlert('Không gửi được lệnh bơm. Kiểm tra kết nối mạng rồi thử lại.'); }
   finally{ pumpBusy = false; $('pumpSw').disabled = false; poll(); }
 };
-const mmss = s => { s = Math.max(0, Math.round(+s || 0)); return s >= 60 ? `${Math.floor(s/60)} phút ${s%60} giây` : `${s} giây`; };
+const mmss = s => { s = Math.max(0, Math.round(+s || 0)); return s >= 60 ? `${Math.floor(s/60)} phút${s%60 ? ' ' + s%60 + ' giây' : ''}` : `${s} giây`; };
 function renderPump(d){
   const s = d.latest, auto = s.auto_mode === true, got = s.pump, want = !!d.relay_control.pump;
   const on = got === true;
@@ -463,7 +423,8 @@ function renderPump(d){
   let sub;
   if (got == null) sub = 'Trạm chưa báo trạng thái bơm';
   else if (auto){
-    if (on) sub = `Đang tưới ${mmss(s.pump_run_s)}, tối đa ${mmss(s.pump_max_s)} mỗi lần`;
+    if (s.water_ok === false) sub = 'Hết nước, tạm ngừng tưới';
+    else if (on) sub = `Đang tưới ${mmss(s.pump_run_s)}, tối đa ${mmss(s.pump_max_s)} mỗi lần`;
     else if (s.pump_rest_s > 0) sub = `Nghỉ cho nước ngấm, còn ${mmss(s.pump_rest_s)}`;
     else if (s.soil_pct == null) sub = 'Chưa có độ ẩm đất đã hiệu chuẩn, chưa tự tưới';
     else sub = `Tự tưới khi đất dưới ${fmt(s.pump_soil_on, 0)} %, dừng ở ${fmt(s.pump_soil_off, 0)} %`;
@@ -491,11 +452,11 @@ document.querySelectorAll('.calBtns .btnSm').forEach(b => b.onclick = async () =
 function renderSoilCal(d){
   const s = d.latest, pend = d.relay_control.soil_cal;
   $('soilCal').hidden = s.soil_mv == null && s.soil_dry == null;
-  $('soilInfo').textContent = `Tín hiệu ${fmt(s.soil_mv, 0)} mV. Mốc khô ${fmt(s.soil_dry, 0)} mV, mốc ướt ${fmt(s.soil_wet, 0)} mV`;
+  $('soilInfo').textContent = `Tín hiệu ${fmt(s.soil_mv, 0)} mV. Mốc khô ${s.soil_dry ? fmt(s.soil_dry, 0) + ' mV' : 'chưa đặt'}, mốc ướt ${s.soil_wet ? fmt(s.soil_wet, 0) + ' mV' : 'chưa đặt'}`;
   const m = $('soilMsg');
   m.classList.toggle('wait', !!pend);
   m.textContent = pend ? `Đang chờ trạm đặt mốc ${pend.point === 'dry' ? 'khô' : 'ướt'}...`
-    : (s.soil_cal_msg || 'Đầu dò khô thì bấm mốc khô, nhúng nước tới vạch trắng thì bấm mốc ướt.');
+    : (s.soil_cal_msg || 'Để đầu dò khô rồi đặt mốc khô; cắm vào đất tưới đẫm rồi đặt mốc ướt.');
 }
 
 /* ---------- vẽ toàn màn hình ---------- */
@@ -520,10 +481,12 @@ function render(d){
   if (!s.online) showAlert(d.last_seen_s == null ? 'Chưa nhận được dữ liệu từ trạm. Kiểm tra ESP32 đã cấp nguồn và vào Wi-Fi.' : `Trạm không gửi dữ liệu từ ${s.last_update}. Kiểm tra nguồn ESP32 hoặc Wi-Fi.`);
   else $('alert').classList.remove('show');
 
-  // nước
-  $('tw').textContent = fmt(s.temperature, 2);
-  const sl = ai.slope_per_min || 0;
-  $('twTrend').textContent = ai.temp_5m === null ? '' : Math.abs(sl) < .02 ? 'Ổn định.' : sl > 0 ? `↑ ${fmt(sl,2)} °C/phút.` : `↓ ${fmt(-sl,2)} °C/phút.`;
+  // đất và bình nước
+  $('soil').textContent = fmt(s.soil_pct, 0);
+  $('soilSub').textContent = s.soil_pct != null ? `Tự tưới khi dưới ${fmt(s.pump_soil_on, 0)} %` : 'Chưa hiệu chuẩn, bơm tự động chưa chạy';
+  $('water').textContent = s.water_ok == null ? '--' : s.water_ok ? 'Còn nước' : 'Hết nước';
+  $('water').style.color = s.water_ok === false ? 'var(--crit)' : '';
+  renderSoilCal(d);
   // không khí
   $('ta').textContent = fmt(s.air_temp, 1); $('rh').textContent = fmt(s.humidity, 0);
   if (s.air_temp != null && s.humidity != null && s.humidity > 0){
@@ -534,20 +497,14 @@ function render(d){
   // nguồn
   $('vV').textContent = fmt(s.voltage_v, 2); $('vI').textContent = fmt(s.current_ma, 1); $('vP').textContent = fmt(s.power_mw, 0);
   $('inaLine').textContent = s.ina226_active ? ' ' : 'Không đọc được INA226, kiểm tra dây SDA/SCL.';
-  // chất lượng nước
-  const wq = (id, v, dec) => { if (v != null) $(id).textContent = fmt(v, dec); };
-  wq('wSal', s.salinity_ppt, 2); wq('wPh', s.ph, 2); wq('wEc', s.ec_ms_cm, 2);
-  $('wSoil').innerHTML = s.soil_pct != null ? fmt(s.soil_pct, 0) + ' %'
-    : (s.soil_mv != null ? '<span class="na">chưa hiệu chuẩn</span>' : '<span class="na">chưa lắp</span>');
-  renderSoilCal(d);
   // dự báo
   $('fc').className = 'panel fc ' + ai.risk_level;
   $('p5').textContent = ai.temp_5m === null ? '--' : fmt(ai.temp_5m, 1) + '°';
   $('p15').textContent = ai.temp_15m === null ? '--' : fmt(ai.temp_15m, 1) + '°';
-  $('fcHead').textContent = ai.temp_5m === null ? 'Dự báo nhiệt độ nước' : `Dự báo nhiệt độ nước: ${RISK[ai.risk_level] || ''}`;
+  $('fcHead').textContent = ai.temp_5m === null ? 'Dự báo nhiệt độ không khí' : `Dự báo nhiệt độ không khí: ${RISK[ai.risk_level] || ''}`;
   $('advice').textContent = ai.advice || '';
 
-  drawChart(d); drawGauge(s); renderRelays(d); renderFan(d); renderPump(d);
+  drawChart(d); renderLight(d); renderFan(d); renderPump(d);
 }
 
 async function poll(){
@@ -556,7 +513,7 @@ async function poll(){
     if (r.status === 401){ location.href = '/login'; return; }
     down = 0; render(await r.json());
   }catch(e){
-    if (++down === 3){ showAlert('Không kết nối được máy chủ. Laptop có thể đang tắt, đang ngủ hoặc mất mạng.');
+    if (++down === 3){ showAlert('Không kết nối được máy chủ. Kiểm tra mạng hoặc chờ server khởi động (khoảng 1 phút).');
       $('pill').className = 'pill off'; $('pillText').textContent = 'Mất máy chủ'; }
   }
 }
